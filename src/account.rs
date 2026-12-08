@@ -133,11 +133,12 @@ pub fn run(id: &str, hidden: bool) {
         .build(&event_loop)
         .expect("create window");
 
+    // Dev builds can point an account at a local test page (notification/link checks).
+    let url = config::DEV.then(|| std::env::var("WOL_URL").ok()).flatten().unwrap_or_else(|| URL.to_string());
     let mut ctx = WebContext::new(Some(config::account_dir(id).join("webkit")));
     let title_proxy = proxy.clone();
     let dl_name = title.clone();
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
-        .with_url(URL)
         .with_user_agent(UA)
         .with_devtools(cfg!(debug_assertions))
         .with_new_window_req_handler(|url, _| {
@@ -173,12 +174,16 @@ pub fn run(id: &str, hidden: bool) {
         false
     });
 
-    // Grant notifications up front so WhatsApp never shows its "turn on notifications" banner.
+    // Grant notifications to the page's origin up front, so WhatsApp never shows its
+    // "turn on notifications" banner (WebKit denies requestPermission without a click).
     if let Some(wctx) = wk.context() {
-        let origin = || SecurityOrigin::new("https", "web.whatsapp.com", 0);
+        let page = url.clone();
+        let origin = move || SecurityOrigin::for_uri(&page);
         wctx.initialize_notification_permissions(&[&origin()], &[]);
         wctx.connect_initialize_notification_permissions(move |c| c.initialize_notification_permissions(&[&origin()], &[]));
     }
+    // Load only now: the grant above must be in place before the web process starts.
+    let _ = webview.load_url(&url);
 
     // Web notifications go straight to the desktop over D-Bus; clicking one opens that chat.
     let pending: Rc<RefCell<HashMap<u32, webkit2gtk::Notification>>> = Default::default();
