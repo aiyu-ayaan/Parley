@@ -13,11 +13,16 @@
 #
 # The tag and the Release are made in the last job only, so a release that fails part-way
 # leaves neither. Run the workflow by hand with mode `release` to retry it.
+#
+# Pull requests run the same Linux build and tests (mode `check`) and publish nothing, so a
+# broken build shows on the PR instead of at release time.
 
 name: Release
 
 on:
   push:
+    branches: [master]
+  pull_request:
     branches: [master]
   workflow_dispatch:
     inputs:
@@ -40,8 +45,8 @@ permissions:
 
 # Never two at once: the second would compute its version from a state the first is changing.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('check-{0}', github.ref) || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -54,10 +59,10 @@ jobs:
       previous: ${{ steps.plan.outputs.previous }}
       channel: ${{ steps.plan.outputs.channel }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: node scripts/release-version.mjs --check
@@ -89,7 +94,9 @@ jobs:
           plan="$(node scripts/release-version.mjs --current "${previous:-0.0.0}" --subjects-file subjects.txt)"
           field() { printf '%s\n' "$plan" | sed -n "s/^$1=//p"; }
 
-          if [ "$EVENT" = workflow_dispatch ] && [ "$MODE" = release ]; then
+          if [ "$EVENT" = pull_request ]; then
+            mode=check
+          elif [ "$EVENT" = workflow_dispatch ] && [ "$MODE" = release ]; then
             mode=release
           elif [ "$EVENT" = push ] && [ "$(git show HEAD^:Cargo.toml | version_of)" != "$current" ]; then
             mode=release # the release PR was merged
@@ -103,7 +110,7 @@ jobs:
 
           case "$mode" in
             pr) version="$(field version)" ;;
-            release) version="$current" ;;
+            release | check) version="$current" ;;
             patch)
               version="$previous"
               [ -n "$previous" ] || { echo "::error::Nothing has been released yet; !patch has nothing to rebuild."; exit 1; }
@@ -125,12 +132,12 @@ jobs:
   # --- Step 1: the release PR ------------------------------------------------
 
   release-pr:
-    name: Release PR for v${{ needs.plan.outputs.version }}
+    name: Release PR
     needs: plan
     if: needs.plan.outputs.mode == 'pr'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -193,17 +200,17 @@ jobs:
   linux:
     name: Linux x86_64
     needs: plan
-    if: contains(fromJSON('["release","patch"]'), needs.plan.outputs.mode)
+    if: contains(fromJSON('["release","patch","check"]'), needs.plan.outputs.mode)
     # The oldest supported runner: the binary then runs on any newer glibc too.
     runs-on: ubuntu-22.04
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
@@ -213,10 +220,11 @@ jobs:
           name="Parley-$VERSION-x86_64-linux"
           mkdir -p "dist/$name"
           cp target/release/parley "dist/$name/"
-          cp assets/parley.svg README.md "dist/$name/"
+          cp assets/parley.svg README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
+        if: needs.plan.outputs.mode != 'check'
         with:
           name: linux
           path: |
@@ -227,7 +235,7 @@ jobs:
 
   # Last, once everything exists: the tag and the Release.
   publish:
-    name: Publish v${{ needs.plan.outputs.version }}
+    name: Publish
     needs: [plan, linux]
     if: >-
       !cancelled() && contains(fromJSON('["release","patch"]'), needs.plan.outputs.mode)
@@ -238,8 +246,8 @@ jobs:
       CHANNEL: ${{ needs.plan.outputs.channel }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: linux
           path: artifacts
