@@ -6,8 +6,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub const APP: &str = "whatsapp-on-linux";
-pub const APP_NAME: &str = "WhatsApp on Linux";
+/// Flavour. Debug builds (and `--features dev`) are "dev": their own config, data,
+/// socket, app id and WM_CLASS, so they never touch the real logins and can run
+/// next to the installed release build.
+pub const DEV: bool = cfg!(any(debug_assertions, feature = "dev"));
+pub const APP: &str = if DEV { "whatsapp-on-linux-dev" } else { "whatsapp-on-linux" };
+pub const APP_NAME: &str = if DEV { "WhatsApp on Linux (Dev)" } else { "WhatsApp on Linux" };
+pub const APP_ID: &str = if DEV { "io.github.whatsapp_on_linux.dev" } else { "io.github.whatsapp_on_linux" };
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Account {

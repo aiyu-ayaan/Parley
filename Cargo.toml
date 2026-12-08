@@ -19,6 +19,10 @@ dirs = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[features]
+# Release-optimised build that still uses the separate dev data.
+dev = []
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

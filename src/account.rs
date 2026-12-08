@@ -115,14 +115,14 @@ pub fn run(id: &str, hidden: bool) {
     // A WM_CLASS / app id per account: GNOME shows each account as its own dock entry.
     gtk::glib::set_prgname(Some(&format!("{}-{}", config::APP, id)));
     let mut builder = EventLoopBuilder::<Ev>::with_user_event();
-    builder.with_app_id(format!("io.github.whatsapp_on_linux.{id}"));
+    builder.with_app_id(format!("{}.{id}", config::APP_ID));
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
 
     let badge = icon::Badge { color: config::parse_color(&acc.color), letter: config::initial(&acc.name) };
     let icon_png = config::account_dir(id).join("icon.png");
     let _ = icon::write_png(&icon_png, 128, Some(&badge));
-    let title = format!("WhatsApp · {}", acc.name);
+    let title = format!("WhatsApp · {}{}", acc.name, if config::DEV { " (Dev)" } else { "" });
 
     let window = WindowBuilder::new()
         .with_title(&title)

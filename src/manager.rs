@@ -122,7 +122,7 @@ pub fn run(background: bool) {
 
     gtk::glib::set_prgname(Some(config::APP));
     let mut builder = EventLoopBuilder::<Ev>::with_user_event();
-    builder.with_app_id("io.github.whatsapp_on_linux");
+    builder.with_app_id(config::APP_ID);
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
 
@@ -323,7 +323,7 @@ pub fn run(background: bool) {
                     })
                 })
                 .collect();
-            let state = json!({ "accounts": list, "select": select });
+            let state = json!({ "accounts": list, "select": select, "dev": config::DEV });
             let _ = webview.evaluate_script(&format!("window.render({state})"));
 
             let total: u32 = running.values().map(|r| r.unread).sum();
