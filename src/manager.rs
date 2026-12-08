@@ -53,7 +53,9 @@ impl Running {
 }
 
 fn socket_path() -> PathBuf {
-    dirs::runtime_dir().unwrap_or_else(std::env::temp_dir).join(format!("{}.sock", config::APP))
+    dirs::runtime_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!("{}.sock", config::APP))
 }
 
 /// Every account runs in its own process group with its WebKit helpers, so stopping it can
@@ -65,7 +67,10 @@ fn kill_group(pid: u32) {
 
 fn spawn(id: &str, background: bool, proxy: &EventLoopProxy<Ev>) -> std::io::Result<Running> {
     let mut cmd = Command::new(config::self_exe()?);
-    cmd.args(["--account", id]).stdin(Stdio::piped()).stdout(Stdio::piped()).process_group(0);
+    cmd.args(["--account", id])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .process_group(0);
     if background {
         cmd.arg("--background");
     }
@@ -79,7 +84,13 @@ fn spawn(id: &str, background: bool, proxy: &EventLoopProxy<Ev>) -> std::io::Res
         }
         let _ = proxy.send_event(Ev::ChildExit(id));
     });
-    Ok(Running { child, stdin, open: !background, stopping: false, unread: 0 })
+    Ok(Running {
+        child,
+        stdin,
+        open: !background,
+        stopping: false,
+        unread: 0,
+    })
 }
 
 /// Ask a child to quit, kill it if it hangs, then run `after` (off the UI thread).
@@ -113,8 +124,17 @@ fn tray_menu(accounts: &[Account], running: &HashMap<String, Running>) -> Menu {
     }
     for a in accounts {
         let unread = running.get(&a.id).map_or(0, |r| r.unread);
-        let label = if unread > 0 { format!("{} ({unread})", a.name) } else { a.name.clone() };
-        let _ = menu.append(&MenuItem::with_id(format!("acc:{}", a.id), label, true, None));
+        let label = if unread > 0 {
+            format!("{} ({unread})", a.name)
+        } else {
+            a.name.clone()
+        };
+        let _ = menu.append(&MenuItem::with_id(
+            format!("acc:{}", a.id),
+            label,
+            true,
+            None,
+        ));
     }
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&MenuItem::with_id("quit", "Quit", true, None));
@@ -196,14 +216,20 @@ pub fn run(background: bool) {
             Event::NewEvents(tao::event::StartCause::Init) => {
                 // The tray needs GTK running, so it is built on the first loop turn.
                 tray = TrayIconBuilder::new()
-                    .with_icon(tray_icon::Icon::from_rgba(icon::rgba(64, None, false), 64, 64).expect("tray icon"))
+                    .with_icon(
+                        tray_icon::Icon::from_rgba(icon::rgba(64, None, false), 64, 64)
+                            .expect("tray icon"),
+                    )
                     .with_tooltip(config::APP_NAME)
                     .with_menu(Box::new(tray_menu(&accounts, &running)))
                     .build()
                     .map_err(|e| eprintln!("tray: {e}"))
                     .ok();
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => window.set_visible(false),
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => window.set_visible(false),
             Event::UserEvent(Ev::Show) => {
                 present(&window);
             }
@@ -243,7 +269,10 @@ pub fn run(background: bool) {
             Event::UserEvent(Ev::StopTimeout(id, pid)) => {
                 // Still there after the grace period: end it. The pid is safe to signal: the
                 // child stays unreaped (a zombie at worst) while it is in `running`.
-                if running.get(&id).is_some_and(|r| r.stopping && r.child.id() == pid) {
+                if running
+                    .get(&id)
+                    .is_some_and(|r| r.stopping && r.child.id() == pid)
+                {
                     kill_group(pid);
                 }
             }
@@ -253,7 +282,13 @@ pub fn run(background: bool) {
                 match msg["cmd"].as_str().unwrap_or("") {
                     "ready" => changed = true,
                     "add" => {
-                        let name: String = msg["name"].as_str().unwrap_or("").trim().chars().take(40).collect();
+                        let name: String = msg["name"]
+                            .as_str()
+                            .unwrap_or("")
+                            .trim()
+                            .chars()
+                            .take(40)
+                            .collect();
                         if !name.is_empty() {
                             let acc = Account {
                                 id: config::new_id(),
@@ -296,8 +331,16 @@ pub fn run(background: bool) {
                         }
                     }
                     "rename" => {
-                        let name: String = msg["name"].as_str().unwrap_or("").trim().chars().take(40).collect();
-                        if let (false, Some(a)) = (name.is_empty(), accounts.iter_mut().find(|a| a.id == id)) {
+                        let name: String = msg["name"]
+                            .as_str()
+                            .unwrap_or("")
+                            .trim()
+                            .chars()
+                            .take(40)
+                            .collect();
+                        if let (false, Some(a)) =
+                            (name.is_empty(), accounts.iter_mut().find(|a| a.id == id))
+                        {
                             a.name = name;
                             let _ = config::save(&accounts);
                             changed = true;
@@ -358,8 +401,14 @@ pub fn run(background: bool) {
                 let _ = t.set_menu(Some(Box::new(tray_menu(&accounts, &running))));
                 if tray_unread != Some(total) {
                     tray_unread = Some(total);
-                    let _ = t.set_icon(tray_icon::Icon::from_rgba(icon::rgba(64, None, total > 0), 64, 64).ok());
-                    let tip = if total > 0 { format!("{} · {total} unread", config::APP_NAME) } else { config::APP_NAME.into() };
+                    let _ = t.set_icon(
+                        tray_icon::Icon::from_rgba(icon::rgba(64, None, total > 0), 64, 64).ok(),
+                    );
+                    let tip = if total > 0 {
+                        format!("{} · {total} unread", config::APP_NAME)
+                    } else {
+                        config::APP_NAME.into()
+                    };
                     let _ = t.set_tooltip(Some(tip));
                 }
             }

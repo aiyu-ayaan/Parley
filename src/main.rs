@@ -10,13 +10,20 @@ mod manager;
 fn avoid_nvidia_egl() {
     const MESA: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
     use std::{env, fs, path::Path};
-    if env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some() || env::var_os("__EGL_VENDOR_LIBRARY_DIRS").is_some() {
+    if env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
+        || env::var_os("__EGL_VENDOR_LIBRARY_DIRS").is_some()
+    {
         return;
     }
-    let other_gpu = fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().any(|e| {
-        e.file_name().to_string_lossy().starts_with("renderD")
-            && fs::read_to_string(e.path().join("device/vendor")).is_ok_and(|v| v.trim() != "0x10de")
-    });
+    let other_gpu = fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| {
+            e.file_name().to_string_lossy().starts_with("renderD")
+                && fs::read_to_string(e.path().join("device/vendor"))
+                    .is_ok_and(|v| v.trim() != "0x10de")
+        });
     if Path::new("/proc/driver/nvidia/version").exists() && other_gpu && Path::new(MESA).exists() {
         env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", MESA);
     }
@@ -44,7 +51,11 @@ fn main() {
         icon::write_png(std::path::Path::new(path), size, None).expect("write icon");
         return;
     }
-    match args.iter().position(|a| a == "--account").and_then(|i| args.get(i + 1)) {
+    match args
+        .iter()
+        .position(|a| a == "--account")
+        .and_then(|i| args.get(i + 1))
+    {
         Some(id) if config::valid_id(id) => account::run(id, hidden),
         Some(id) => {
             eprintln!("invalid account id: {id}");
