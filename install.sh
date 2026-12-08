@@ -81,6 +81,8 @@ refresh_menus() {
 if [ "$UNINSTALL" -eq 1 ]; then
   pkill -x "$APP" 2>/dev/null || true
   rm -f "$BIN" "$BIN.part" "$DESKTOP_FILE" "$AUTOSTART_FILE" "$ICONS/scalable/apps/$APP.svg"
+  # The hidden per-account entries Parley writes for its dock icons (ids start with "a").
+  rm -f "$DATA_HOME/applications/$APP-a"*.desktop
   for s in $SIZES; do rm -f "$ICONS/${s}x${s}/apps/$APP.png"; done
   refresh_menus
   say "Parley is removed. Account data is still in $DATA_HOME/$APP and $CONFIG_HOME/$APP."
@@ -270,7 +272,7 @@ Name=Parley
 Comment=WhatsApp Web with multiple accounts and native notifications
 Exec=$BIN${1:+ $1}
 TryExec=$BIN
-Icon=$APP
+Icon=$ICON_VALUE
 Terminal=false
 Categories=Network;InstantMessaging;Chat;
 Keywords=whatsapp;chat;messenger;
@@ -278,6 +280,11 @@ StartupWMClass=$APP
 StartupNotify=true
 EOF
 }
+
+# An absolute icon path shows at once and survives a stale icon-theme cache; the theme name
+# is the fallback when the archive had no SVG.
+ICON_VALUE="$APP"
+[ ! -f "$ICONS/scalable/apps/$APP.svg" ] || ICON_VALUE="$ICONS/scalable/apps/$APP.svg"
 
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 entry "" > "$DESKTOP_FILE"

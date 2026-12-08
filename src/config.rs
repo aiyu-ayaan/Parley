@@ -34,6 +34,18 @@ pub fn account_dir(id: &str) -> PathBuf {
     data_dir().join("accounts").join(id)
 }
 
+/// This program's path. After an update replaced the file, Linux reports it as
+/// "<path> (deleted)": the new file at the same path is the one to start.
+pub fn self_exe() -> std::io::Result<PathBuf> {
+    let p = std::env::current_exe()?;
+    Ok(p.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map(PathBuf::from).unwrap_or(p))
+}
+
+/// Hidden desktop entry that gives an account window its dock icon.
+pub fn desktop_entry(id: &str) -> PathBuf {
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("applications").join(format!("{APP}-{id}.desktop"))
+}
+
 fn accounts_file() -> PathBuf {
     config_dir().join("accounts.json")
 }
