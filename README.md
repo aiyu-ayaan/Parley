@@ -1,4 +1,12 @@
-# Parley
+<p align="center"><img src="assets/parley.svg" width="112" alt="Parley logo"></p>
+
+<h1 align="center">Parley</h1>
+
+<p align="center">
+  <a href="https://github.com/aiyu-ayaan/Parley/releases"><img src="https://img.shields.io/github/v/release/aiyu-ayaan/Parley?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://github.com/aiyu-ayaan/Parley/actions/workflows/release.yml"><img src="https://github.com/aiyu-ayaan/Parley/actions/workflows/release.yml/badge.svg" alt="Release workflow"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
 
 A small, fast WhatsApp Web client for Linux, written in Rust. It uses the system
 WebKitGTK engine, so it does not bundle Chromium.
@@ -98,5 +106,12 @@ cargo test
 ## Notes
 
 - This is an unofficial client for WhatsApp Web. It is not affiliated with WhatsApp or Meta.
-  The app icon is an original design, not the WhatsApp logo.
+  WhatsApp is a trademark of WhatsApp LLC. The Parley logo is an original design, not the
+  WhatsApp logo.
 - Voice and video calls are not available in WhatsApp Web, so they are not available here either.
+
+## License
+
+Parley is released under the [MIT License](LICENSE). Its Rust dependencies keep their own
+licenses; `cargo tree` lists them. WebKitGTK and the other system libraries it links are
+installed from your distribution under their own licenses.
