@@ -6,9 +6,22 @@ mod manager;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let hidden = args.iter().any(|a| a == "--background");
-    // Used by install.sh to put the app icon where the desktop entry finds it.
-    if let Some(path) = args.iter().position(|a| a == "--export-icon").and_then(|i| args.get(i + 1)) {
-        icon::write_png(std::path::Path::new(path), 256, None).expect("write icon");
+    // Used by install.sh to put the app icon where the desktop entry finds it:
+    // `--export-icon <path> [size]`, size defaults to 256.
+    if let Some(i) = args.iter().position(|a| a == "--export-icon") {
+        let Some(path) = args.get(i + 1) else {
+            eprintln!("usage: --export-icon <path> [size]");
+            std::process::exit(2);
+        };
+        let size = match args.get(i + 2).map(|s| s.parse::<i32>()) {
+            None => 256,
+            Some(Ok(n)) if (16..=1024).contains(&n) => n,
+            Some(_) => {
+                eprintln!("icon size must be 16..=1024");
+                std::process::exit(2);
+            }
+        };
+        icon::write_png(std::path::Path::new(path), size, None).expect("write icon");
         return;
     }
     match args.iter().position(|a| a == "--account").and_then(|i| args.get(i + 1)) {

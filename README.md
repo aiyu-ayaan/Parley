@@ -12,9 +12,37 @@ WebKitGTK engine, so it does not bundle Chromium.
 - **Links open in your default browser.** Downloads go to `~/Downloads`, with a notification
   when each file is saved.
 
-## Requirements
+## Install
 
-Rust (stable), plus the WebKitGTK 4.1 and AppIndicator development packages:
+One command, no root needed for the app itself (x86_64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aiyu-ayaan/Parley/master/install.sh | sh
+```
+
+It installs WebKitGTK 4.1 and AppIndicator with your package manager (apt, dnf, pacman or
+zypper; `sudo` asks for your password) when they are missing, then the newest release into
+`~/.local`, with an app menu entry and icons. Running it again updates Parley; a failed update
+leaves the installed version untouched.
+
+It takes the newest **stable** release. While there is none, it falls back to the newest
+**beta**, then the newest **alpha**.
+
+```sh
+... | sh -s -- --channel beta    # start from beta (falls back to alpha)
+... | sh -s -- --version 0.0.1   # one exact release
+... | sh -s -- --autostart       # also start hidden at login, so notifications work right away
+... | sh -s -- --uninstall       # remove the app; account data is kept
+./install.sh --from-source       # build and install this checkout instead (needs Rust)
+```
+
+On GNOME, the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension.
+Without it, everything still works: launch the app again to bring back the manager window.
+
+## Building from source
+
+Rust (stable), plus the WebKitGTK 4.1 and AppIndicator development packages
+(`./install.sh --from-source` installs these for you):
 
 ```sh
 # Debian / Ubuntu
@@ -23,16 +51,21 @@ sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 sudo dnf install webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel
 ```
 
-On GNOME, the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension.
-Without it, everything still works: launch the app again to bring back the manager window.
+## Releasing
 
-## Install
+A marker at the start of a commit subject on `master` asks for a release
+([`.github/workflows/release.yml`](.github/workflows/release.yml)):
 
-```sh
-./install.sh              # app menu entry + icon, in ~/.local
-./install.sh --autostart  # also start hidden at login, so notifications work right away
-./install.sh --uninstall  # remove the app; account data is kept
-```
+| Marker | Example |
+|---|---|
+| `!alpha` | nothing released → `0.0.1-alpha.1`, then `0.0.1-alpha.2` |
+| `!beta` | `0.0.1-alpha.3` → `0.0.1-beta.1` |
+| `!stable` | `0.0.1-beta.2` → `0.0.1` |
+| `!fix` / `!feat` / `!major` | `1.4.2` → `1.4.3` / `1.5.0` / `2.0.0` |
+| `!patch` | rebuild the released version in place |
+
+The marker opens a release PR (version bump and CHANGELOG entry). **Merging that PR releases**:
+the Linux x86_64 tarball is built and published as a GitHub Release, which the installer picks up.
 
 ## Development
 

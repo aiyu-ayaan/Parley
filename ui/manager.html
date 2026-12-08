@@ -330,9 +330,8 @@ function homePage() {
   const live = state.accounts.filter((a) => a.status === "open" || a.status === "background").length;
   const empty = state.accounts.length === 0;
   return `<section class="page" aria-labelledby="home-title">
-    <svg class="hero-logo" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="29.4" r="24.3" fill="#25d366"/><path d="M15 40 7.7 59.5 31 53Z" fill="#25d366"/>
-      <g fill="#fff"><circle cx="21.8" cy="29.4" r="2.9"/><circle cx="32" cy="29.4" r="2.9"/><circle cx="42.2" cy="29.4" r="2.9"/></g>
+    <svg class="hero-logo" viewBox="0 0 256 256" aria-hidden="true">
+      <path d="M47,106 A82,82 0 1 1 90.5,178.4 L47,228 Z" fill="#25d366"/><circle cx="137" cy="106" r="34" fill="#fff"/>
     </svg>
     <div class="head" style="margin-bottom:8px"><h1 id="home-title">Parley</h1>${state.dev ? '<span class="pill background">Dev build · separate data</span>' : ""}</div>
     <p class="muted" style="margin:0">${empty
