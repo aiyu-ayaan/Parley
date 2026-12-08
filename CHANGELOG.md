@@ -1,3 +1,8 @@
+## v0.0.1-alpha.2 (2026-12-08)
+
+- !alpha: fix NVIDIA page freeze, slow account stop and dock icons (#12)
+- feat: enable WebRTC and grant call permissions (#10)
+
 ## v0.0.1-alpha.1 (2026-12-08)
 
 - !alpha: new logo, release workflow and one-line installer (#6)
