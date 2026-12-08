@@ -1,0 +1,15 @@
+mod account;
+mod config;
+mod icon;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let hidden = args.iter().any(|a| a == "--background");
+    match args.iter().position(|a| a == "--account").and_then(|i| args.get(i + 1)) {
+        Some(id) if config::valid_id(id) => account::run(id, hidden),
+        _ => {
+            eprintln!("usage: {} --account <id> [--background]", config::APP);
+            std::process::exit(2);
+        }
+    }
+}

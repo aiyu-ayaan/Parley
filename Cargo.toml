@@ -1,0 +1,25 @@
+[package]
+name = "whatsapp-on-linux"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight multi-account WhatsApp Web desktop client for Linux (WebKitGTK, no bundled Chromium)"
+license = "MIT"
+
+[dependencies]
+wry = "0.57"
+tao = "0.37"
+gtk = "0.18"
+gdkx11 = "0.18"
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+cairo-rs = { version = "0.18", features = ["png"] }
+tray-icon = "0.21"
+notify-rust = "4"
+open = "5"
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
