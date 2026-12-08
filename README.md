@@ -108,7 +108,10 @@ cargo test
 - This is an unofficial client for WhatsApp Web. It is not affiliated with WhatsApp or Meta.
   WhatsApp is a trademark of WhatsApp LLC. The Parley logo is an original design, not the
   WhatsApp logo.
-- Voice and video calls are not available in WhatsApp Web, so they are not available here either.
+- **Voice and video calls** need WebRTC in the system WebKitGTK. Parley switches it on and
+  grants the microphone, camera and screen sharing, but the WebKitGTK packages of Ubuntu
+  and Arch are built without WebRTC, so calls are not available there yet. Chats,
+  media and notifications are not affected.
 
 ## License
 

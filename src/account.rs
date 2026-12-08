@@ -23,7 +23,7 @@ use tao::{
 };
 use webkit2gtk::{
     NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NotificationExt, PolicyDecisionExt, PolicyDecisionType,
-    SecurityOrigin, URIRequestExt, WebContextExt, WebViewExt,
+    SecurityOrigin, SettingsExt, URIRequestExt, WebContextExt, WebViewExt,
 };
 use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
@@ -146,8 +146,15 @@ pub fn run(id: &str, hidden: bool) {
             open_external(&url);
             NewWindowResponse::Deny
         })
+        // Calls need the mic, camera and screen sharing; `Other` is WebKit's device-info request
+        // (device names in call settings). The view only ever shows WhatsApp: other sites open
+        // in the browser.
         .with_permission_handler(|kind| match kind {
-            PermissionKind::Notifications | PermissionKind::Microphone | PermissionKind::Camera => PermissionResponse::Allow,
+            PermissionKind::Notifications
+            | PermissionKind::Microphone
+            | PermissionKind::Camera
+            | PermissionKind::DisplayCapture
+            | PermissionKind::Other => PermissionResponse::Allow,
             _ => PermissionResponse::Deny,
         })
         .with_download_completed_handler(move |_, path, ok| download_done(path, ok, dl_name.clone()))
@@ -158,6 +165,15 @@ pub fn run(id: &str, hidden: bool) {
         .expect("create webview");
 
     let wk = webview.webview();
+
+    // WhatsApp Web calls need WebRTC, which WebKitGTK leaves off. It only takes effect where the
+    // system WebKitGTK is built with WebRTC: distribution builds (Ubuntu, Arch) are not, and
+    // there RTCPeerConnection stays undefined. The ringtone must also play without a click.
+    if let Some(settings) = WebViewExt::settings(&wk) {
+        settings.set_enable_webrtc(true);
+        settings.set_enable_media_stream(true);
+        settings.set_media_playback_requires_user_gesture(false);
+    }
 
     // Clicked links that leave WhatsApp go to the default browser.
     wk.connect_decide_policy(|_, decision, kind| {
