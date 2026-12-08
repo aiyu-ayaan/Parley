@@ -1,7 +1,10 @@
 //! App icons drawn with cairo (already pulled in by GTK): the logo, and the logo with
 //! an account badge so every account window gets its own dock/taskbar icon.
 use cairo::{Context, Format, ImageSurface};
-use std::{f64::consts::TAU, path::Path};
+use std::{
+    f64::consts::{PI, TAU},
+    path::Path,
+};
 
 const GREEN: (f64, f64, f64) = (0.145, 0.827, 0.400); // #25D366
 const DARK: (f64, f64, f64) = (0.043, 0.078, 0.102); // #0B141A
@@ -12,22 +15,18 @@ pub struct Badge {
 }
 
 fn draw_logo(cr: &Context, s: f64) {
-    let (cx, cy, r) = (0.5 * s, 0.46 * s, 0.38 * s);
+    // Same geometry as assets/parley.svg (256 grid): the P's bowl is a speech bubble,
+    // its stem the bubble's tail.
+    let u = s / 256.0;
     cr.set_source_rgb(GREEN.0, GREEN.1, GREEN.2);
-    cr.arc(cx, cy, r, 0.0, TAU);
-    cr.fill().ok();
-    // Speech-bubble tail, bottom left.
-    cr.move_to(cx - 0.70 * r, cy + 0.45 * r);
-    cr.line_to(0.12 * s, 0.93 * s);
-    cr.line_to(cx - 0.05 * r, cy + 0.98 * r);
+    cr.arc(129.0 * u, 106.0 * u, 82.0 * u, PI, PI + 300f64.to_radians());
+    cr.line_to(47.0 * u, 228.0 * u);
     cr.close_path();
     cr.fill().ok();
-    // Three "typing" dots.
+    // Counter painted white, so the bubble reads on dark docks and trays too.
     cr.set_source_rgb(1.0, 1.0, 1.0);
-    for dx in [-0.42, 0.0, 0.42] {
-        cr.arc(cx + dx * r, cy, 0.12 * r, 0.0, TAU);
-        cr.fill().ok();
-    }
+    cr.arc(137.0 * u, 106.0 * u, 34.0 * u, 0.0, TAU);
+    cr.fill().ok();
 }
 
 fn draw_badge(cr: &Context, s: f64, badge: &Badge) {
@@ -111,8 +110,8 @@ mod tests {
     fn rgba_is_unpremultiplied_and_sized() {
         let px = rgba(64, Some(&Badge { color: (1.0, 0.0, 0.0), letter: 'T' }), false);
         assert_eq!(px.len(), 64 * 64 * 4);
-        // Above the dots, inside the bubble: solid green.
-        let i = (18 * 64 + 32) * 4;
+        // Top of the bowl, above the counter: solid green.
+        let i = (8 * 64 + 32) * 4;
         assert_eq!(px[i + 3], 255);
         assert!(px[i + 1] > 200 && px[i] < 60);
         // Corner is transparent.
