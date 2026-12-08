@@ -7,10 +7,11 @@ use crate::{config, icon};
 use gtk::prelude::*;
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::{BufRead, Write},
     path::PathBuf,
     rc::Rc,
+    sync::{Arc, Mutex},
     thread,
 };
 use tao::{
@@ -122,7 +123,7 @@ pub fn run(id: &str, hidden: bool) {
     let badge = icon::Badge { color: config::parse_color(&acc.color), letter: config::initial(&acc.name) };
     let icon_png = config::account_dir(id).join("icon.png");
     let _ = icon::write_png(&icon_png, 128, Some(&badge));
-    let title = format!("WhatsApp · {}{}", acc.name, if config::DEV { " (Dev)" } else { "" });
+    let title = format!("Parley · {}{}", acc.name, if config::DEV { " (Dev)" } else { "" });
 
     let window = WindowBuilder::new()
         .with_title(&title)
@@ -134,7 +135,7 @@ pub fn run(id: &str, hidden: bool) {
         .expect("create window");
 
     // Dev builds can point an account at a local test page (notification/link checks).
-    let url = config::DEV.then(|| std::env::var("WOL_URL").ok()).flatten().unwrap_or_else(|| URL.to_string());
+    let url = config::DEV.then(|| std::env::var("PARLEY_URL").ok()).flatten().unwrap_or_else(|| URL.to_string());
     let mut ctx = WebContext::new(Some(config::account_dir(id).join("webkit")));
     let title_proxy = proxy.clone();
     let dl_name = title.clone();
@@ -190,6 +191,7 @@ pub fn run(id: &str, hidden: bool) {
     {
         let pending = pending.clone();
         let by_tag: RefCell<HashMap<String, u32>> = Default::default();
+        let waiting: Arc<Mutex<HashSet<u32>>> = Default::default();
         let proxy = proxy.clone();
         let appname = title.clone();
         let icon_path = icon_png.to_string_lossy().into_owned();
@@ -221,15 +223,19 @@ pub fn run(id: &str, hidden: bool) {
                         }
                     });
                     let proxy = proxy.clone();
-                    // shortcut: one waiting thread per notification, ends when it is clicked or dismissed;
-                    // switch to a single D-Bus ActionInvoked listener if this ever shows up in profiles.
-                    thread::spawn(move || {
-                        handle.wait_for_action(|a| {
-                            if a == "default" {
-                                let _ = proxy.send_event(Ev::NotifClicked(nid));
-                            }
-                        })
-                    });
+                    // One waiting thread per live desktop notification id: a chat whose notification
+                    // is replaced (same id) reuses the waiter already running for it.
+                    if waiting.lock().unwrap().insert(nid) {
+                        let waiting = waiting.clone();
+                        thread::spawn(move || {
+                            handle.wait_for_action(|a| {
+                                if a == "default" {
+                                    let _ = proxy.send_event(Ev::NotifClicked(nid));
+                                }
+                            });
+                            waiting.lock().unwrap().remove(&nid);
+                        });
+                    }
                 }
                 Err(e) => eprintln!("notification: {e}"),
             }

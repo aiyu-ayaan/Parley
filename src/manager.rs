@@ -219,11 +219,11 @@ pub fn run(background: bool) {
                 }
             }
             Event::UserEvent(Ev::ChildExit(id)) => {
-                // Only reap the process that actually exited, not a newer one started since.
-                if let Some(r) = running.get_mut(&id) {
-                    if matches!(r.child.try_wait(), Ok(Some(_))) {
-                        running.remove(&id);
-                    }
+                // stdout closed: the process is gone or going. Reap it off the UI thread.
+                if let Some(mut r) = running.remove(&id) {
+                    thread::spawn(move || {
+                        let _ = r.child.wait();
+                    });
                 }
                 changed = true;
             }

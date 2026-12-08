@@ -1,4 +1,4 @@
-# WhatsApp on Linux
+# Parley
 
 A small, fast WhatsApp Web client for Linux, written in Rust. It uses the system
 WebKitGTK engine, so it does not bundle Chromium.
@@ -37,28 +37,28 @@ Without it, everything still works: launch the app again to bring back the manag
 ## Development
 
 Debug builds are the **dev flavour**. They use separate config, data, socket and window
-classes (`whatsapp-on-linux-dev`), so they never touch your real logins and can run next to
+classes (`parley-dev`), so they never touch your real logins and can run next to
 the installed app.
 
 ```sh
 cargo run                          # dev manager
 cargo run -- --account <id>        # one dev account window
 cargo build --release --features dev   # optimised build, still on dev data
-WOL_URL=http://127.0.0.1:8000/ cargo run -- --account <id>   # dev only: load a test page
+PARLEY_URL=http://127.0.0.1:8000/ cargo run -- --account <id>   # dev only: load a test page
 cargo test
 ```
 
 | | Prod (release) | Dev (debug or `--features dev`) |
 |---|---|---|
-| Accounts list | `~/.config/whatsapp-on-linux/accounts.json` | `~/.config/whatsapp-on-linux-dev/accounts.json` |
-| Logins and cache | `~/.local/share/whatsapp-on-linux/accounts/<id>/` | `~/.local/share/whatsapp-on-linux-dev/accounts/<id>/` |
+| Accounts list | `~/.config/parley/accounts.json` | `~/.config/parley-dev/accounts.json` |
+| Logins and cache | `~/.local/share/parley/accounts/<id>/` | `~/.local/share/parley-dev/accounts/<id>/` |
 
 ## How it works
 
-- `whatsapp-on-linux` starts the **manager**: the account rail, the tray icon and one child
+- `parley` starts the **manager**: the account rail, the tray icon and one child
   process per account. A second launch only raises the running manager (via a Unix socket in
   `$XDG_RUNTIME_DIR`).
-- `whatsapp-on-linux --account <id>` is one **account window**. The manager controls it over
+- `parley --account <id>` is one **account window**. The manager controls it over
   stdin (`focus`, `hide`, `reload`, `quit`) and reads its state and unread count from stdout.
   If the manager exits, its accounts exit with it.
 

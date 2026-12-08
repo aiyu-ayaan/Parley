@@ -1,8 +1,8 @@
 [package]
-name = "whatsapp-on-linux"
+name = "parley"
 version = "0.1.0"
 edition = "2021"
-description = "Lightweight multi-account WhatsApp Web desktop client for Linux (WebKitGTK, no bundled Chromium)"
+description = "Parley: lightweight multi-account WhatsApp Web client for Linux (WebKitGTK, no bundled Chromium)"
 license = "MIT"
 
 [dependencies]

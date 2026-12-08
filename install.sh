@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build and install WhatsApp on Linux for the current user (no root needed).
+# Build and install Parley for the current user (no root needed).
 #   ./install.sh              install
 #   ./install.sh --autostart  install and start in the background at login
 #   ./install.sh --uninstall  remove the app (keeps your account data)
 set -euo pipefail
 
-APP=whatsapp-on-linux
+APP=parley
 BIN="$HOME/.local/bin/$APP"
 DESKTOP="$HOME/.local/share/applications/$APP.desktop"
 ICON="$HOME/.local/share/icons/hicolor/256x256/apps/$APP.png"
@@ -29,7 +29,7 @@ entry() {
   cat <<EOF
 [Desktop Entry]
 Type=Application
-Name=WhatsApp on Linux
+Name=Parley
 Comment=WhatsApp Web with multiple accounts and native notifications
 Exec=$BIN $1
 Icon=$APP
@@ -49,4 +49,4 @@ if [[ "${1:-}" == "--autostart" ]]; then
 fi
 update-desktop-database -q "$(dirname "$DESKTOP")" 2>/dev/null || true
 gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
-echo "Installed $BIN. Launch \"WhatsApp on Linux\" from your app menu."
+echo "Installed $BIN. Launch \"Parley\" from your app menu."
