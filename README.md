@@ -28,7 +28,7 @@ One command, no root needed for the app itself (x86_64):
 curl -fsSL https://raw.githubusercontent.com/aiyu-ayaan/Parley/master/install.sh | sh
 ```
 
-It installs WebKitGTK 4.1 and AppIndicator with your package manager (apt, dnf, pacman or
+It installs WebKitGTK 4.1, AppIndicator and libxdo with your package manager (apt, dnf, pacman or
 zypper; `sudo` asks for your password) when they are missing, then the newest release into
 `~/.local`, with an app menu entry and icons. Running it again updates Parley; a failed update
 leaves the installed version untouched.
@@ -49,14 +49,14 @@ Without it, everything still works: launch the app again to bring back the manag
 
 ## Building from source
 
-Rust (stable), plus the WebKitGTK 4.1 and AppIndicator development packages
+Rust (stable), plus the WebKitGTK 4.1, AppIndicator and libxdo development packages
 (`./install.sh --from-source` installs these for you):
 
 ```sh
 # Debian / Ubuntu
-sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev
 # Fedora
-sudo dnf install webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel
+sudo dnf install webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel libxdo-devel
 ```
 
 ## Releasing

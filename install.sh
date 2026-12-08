@@ -12,7 +12,7 @@
 # taken, then the newest alpha. --channel beta starts at beta, --channel alpha takes the newest
 # build of any kind.
 #
-# WebKitGTK 4.1 and AppIndicator are installed with the system package manager (sudo asks for
+# WebKitGTK 4.1, AppIndicator and libxdo (tray menu) are installed with the system package manager (sudo asks for
 # your password) when they are missing. Everything else goes to ~/.local, no root needed.
 #
 # POSIX sh: it is piped into whatever `sh` is, which on Debian and Ubuntu is dash.
@@ -111,19 +111,19 @@ has_lib() {
 # Prints "<manager> <runtime packages> | <build packages>" for this distribution.
 packages() {
   if have apt-get; then
-    echo "apt libwebkit2gtk-4.1-0 libayatana-appindicator3-1 | libwebkit2gtk-4.1-dev libayatana-appindicator3-dev build-essential pkg-config"
+    echo "apt libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 | libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev build-essential pkg-config"
   elif have dnf; then
-    echo "dnf webkit2gtk4.1 libayatana-appindicator-gtk3 | webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel gcc pkgconf-pkg-config"
+    echo "dnf webkit2gtk4.1 libayatana-appindicator-gtk3 libxdo | webkit2gtk4.1-devel libayatana-appindicator-gtk3-devel libxdo-devel gcc pkgconf-pkg-config"
   elif have pacman; then
-    echo "pacman webkit2gtk-4.1 libayatana-appindicator | base-devel"
+    echo "pacman webkit2gtk-4.1 libayatana-appindicator xdotool | base-devel"
   elif have zypper; then
-    echo "zypper libwebkit2gtk-4_1-0 libayatana-appindicator3-1 | pkgconfig(webkit2gtk-4.1) pkgconfig(ayatana-appindicator3-0.1) gcc"
+    echo "zypper libwebkit2gtk-4_1-0 libayatana-appindicator3-1 libxdo3 | pkgconfig(webkit2gtk-4.1) pkgconfig(ayatana-appindicator3-0.1) xdotool-devel gcc"
   fi
 }
 
 install_deps() {
   need_build="$1"
-  if [ "$need_build" -eq 0 ] && has_lib libwebkit2gtk-4.1.so.0 && has_lib libayatana-appindicator3.so.1; then
+  if [ "$need_build" -eq 0 ] && has_lib libwebkit2gtk-4.1.so.0 && has_lib libayatana-appindicator3.so.1 && has_lib libxdo.so.3; then
     return 0
   fi
   line="$(packages)"
