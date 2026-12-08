@@ -1731,6 +1731,7 @@ dependencies = [
  "dirs 6.0.0",
  "gdkx11",
  "gtk",
+ "libc",
  "notify-rust",
  "open",
  "serde",

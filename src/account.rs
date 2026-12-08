@@ -11,7 +11,7 @@ use std::{
     io::{BufRead, Write},
     path::PathBuf,
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     thread,
 };
 use tao::{
@@ -38,10 +38,43 @@ enum Ev {
     Quit,
 }
 
+/// The pipe to the manager. WebKit's helper processes inherit fd 1, and a helper that
+/// outlives this process would keep the pipe open, so the manager would never see it exit.
+/// The pipe moves to a close-on-exec copy and fd 1 becomes stderr.
+static TO_MANAGER: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
+
+fn take_stdout() {
+    use std::os::fd::AsFd;
+    let Ok(fd) = std::io::stdout().as_fd().try_clone_to_owned() else { return };
+    // SAFETY: dup2 on two valid descriptors; fd 1 is only replaced, never closed.
+    unsafe { libc::dup2(2, 1) };
+    let _ = TO_MANAGER.set(Mutex::new(fd.into()));
+}
+
 fn emit(line: &str) {
-    let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{line}");
-    let _ = out.flush();
+    if let Some(out) = TO_MANAGER.get() {
+        let mut out = out.lock().unwrap();
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+}
+
+/// GNOME matches a window to a desktop entry by WM_CLASS. Each account window has its own
+/// class, so a hidden entry per account gives its dock icon (the logo with its initial).
+fn write_desktop_entry(id: &str, name: &str, icon: &std::path::Path) {
+    let Ok(exe) = config::self_exe() else { return };
+    let entry = format!(
+        "[Desktop Entry]\nType=Application\nName={} · {name}\nExec={}\nIcon={}\nNoDisplay=true\nStartupWMClass={}-{id}\n",
+        config::APP_NAME,
+        exe.display(),
+        icon.display(),
+        config::APP,
+    );
+    let path = config::desktop_entry(id);
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, entry);
 }
 
 fn host(url: &str) -> &str {
@@ -108,6 +141,7 @@ fn download_done(path: Option<PathBuf>, ok: bool, appname: String) {
 }
 
 pub fn run(id: &str, hidden: bool) {
+    take_stdout();
     let Some(acc) = config::load().into_iter().find(|a| a.id == id) else {
         eprintln!("unknown account {id}");
         std::process::exit(2);
@@ -123,6 +157,7 @@ pub fn run(id: &str, hidden: bool) {
     let badge = icon::Badge { color: config::parse_color(&acc.color), letter: config::initial(&acc.name) };
     let icon_png = config::account_dir(id).join("icon.png");
     let _ = icon::write_png(&icon_png, 128, Some(&badge));
+    write_desktop_entry(id, &acc.name, &icon_png);
     let title = format!("Parley · {}{}", acc.name, if config::DEV { " (Dev)" } else { "" });
 
     let window = WindowBuilder::new()

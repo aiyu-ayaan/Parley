@@ -4,7 +4,10 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    os::unix::{
+        net::{UnixListener, UnixStream},
+        process::CommandExt,
+    },
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     thread,
@@ -29,6 +32,7 @@ enum Ev {
     Ipc(String),
     Child(String, String),
     ChildExit(String),
+    StopTimeout(String, u32),
     Menu(MenuId),
     Show,
 }
@@ -52,9 +56,16 @@ fn socket_path() -> PathBuf {
     dirs::runtime_dir().unwrap_or_else(std::env::temp_dir).join(format!("{}.sock", config::APP))
 }
 
+/// Every account runs in its own process group with its WebKit helpers, so stopping it can
+/// also end a helper that hangs on (a web process stuck in a GPU driver does).
+fn kill_group(pid: u32) {
+    // SAFETY: plain kill(2); a negative pid addresses the group the account leads.
+    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+}
+
 fn spawn(id: &str, background: bool, proxy: &EventLoopProxy<Ev>) -> std::io::Result<Running> {
-    let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.args(["--account", id]).stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut cmd = Command::new(config::self_exe()?);
+    cmd.args(["--account", id]).stdin(Stdio::piped()).stdout(Stdio::piped()).process_group(0);
     if background {
         cmd.arg("--background");
     }
@@ -79,7 +90,7 @@ fn stop_then(mut r: Running, after: impl FnOnce() + Send + 'static) {
         while matches!(r.child.try_wait(), Ok(None)) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(100));
         }
-        let _ = r.child.kill();
+        kill_group(r.child.id());
         let _ = r.child.wait();
         after();
     });
@@ -219,13 +230,22 @@ pub fn run(background: bool) {
                 }
             }
             Event::UserEvent(Ev::ChildExit(id)) => {
-                // stdout closed: the process is gone or going. Reap it off the UI thread.
+                // stdout closed: the process is gone or going. Reap it off the UI thread, then
+                // end any helper it left behind.
                 if let Some(mut r) = running.remove(&id) {
                     thread::spawn(move || {
                         let _ = r.child.wait();
+                        kill_group(r.child.id());
                     });
                 }
                 changed = true;
+            }
+            Event::UserEvent(Ev::StopTimeout(id, pid)) => {
+                // Still there after the grace period: end it. The pid is safe to signal: the
+                // child stays unreaped (a zombie at worst) while it is in `running`.
+                if running.get(&id).is_some_and(|r| r.stopping && r.child.id() == pid) {
+                    kill_group(pid);
+                }
             }
             Event::UserEvent(Ev::Ipc(body)) => {
                 let msg: Value = serde_json::from_str(&body).unwrap_or_default();
@@ -267,6 +287,11 @@ pub fn run(background: bool) {
                         if let Some(r) = running.get_mut(&id) {
                             r.stopping = true;
                             r.send("quit");
+                            let (proxy, pid) = (proxy.clone(), r.child.id());
+                            thread::spawn(move || {
+                                thread::sleep(Duration::from_secs(3));
+                                let _ = proxy.send_event(Ev::StopTimeout(id, pid));
+                            });
                             changed = true;
                         }
                     }
@@ -286,8 +311,10 @@ pub fn run(background: bool) {
                             }
                             // Delete the login data only after the process is gone.
                             let dir = config::account_dir(&id);
+                            let entry = config::desktop_entry(&id);
                             let wipe = move || {
                                 let _ = std::fs::remove_dir_all(dir);
+                                let _ = std::fs::remove_file(entry);
                             };
                             match running.remove(&id) {
                                 Some(r) => stop_then(r, wipe),
