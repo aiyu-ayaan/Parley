@@ -62,13 +62,14 @@ jobs:
       # GTK 3 API (webkit2gtk-4.1), WebRTC on the GStreamer backend. Docs, introspection and the
       # bubblewrap sandbox are off: they cost build time or fail on the runner, not the question.
       - name: Configure
+        shell: bash # -eo pipefail: a failed cmake must fail the step despite `| tail`
         run: |
           cmake -S "webkitgtk-$WEBKIT_VERSION" -B build -G Ninja \
             -DPORT=GTK -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DUSE_GTK4=OFF -DUSE_SOUP2=OFF \
             -DENABLE_EXPERIMENTAL_FEATURES=ON -DENABLE_WEB_RTC=ON -DUSE_GSTREAMER_WEBRTC=ON \
-            -DENABLE_MEDIA_STREAM=ON -DUSE_LIBRICE=OFF \
+            -DENABLE_MEDIA_STREAM=ON -DUSE_LIBRICE=OFF -DENABLE_WEBXR=OFF \
             -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_MINIBROWSER=OFF \
             -DENABLE_BUBBLEWRAP_SANDBOX=OFF -DENABLE_SPEECH_SYNTHESIS=OFF \
             -DUSE_LIBBACKTRACE=OFF -DUSE_SYSPROF_CAPTURE=OFF 2>&1 | tail -80
