@@ -1,0 +1,80 @@
+<!doctype html><title>probe</title><body>probe
+<script>
+const r = {};
+const t = (k, f) => { try { r[k] = f(); } catch (e) { r[k] = 'THROW ' + e.name + ': ' + e.message; } };
+const ta = async (k, f) => { try { r[k] = await f(); } catch (e) { r[k] = 'ERR ' + e.name + ': ' + e.message; } };
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error('timeout')), ms))]);
+(async () => {
+  t('userAgent', () => navigator.userAgent);
+  t('RTCPeerConnection', () => typeof RTCPeerConnection);
+  t('mediaDevices', () => typeof navigator.mediaDevices);
+  t('getUserMedia', () => typeof navigator.mediaDevices?.getUserMedia);
+  t('getDisplayMedia', () => typeof navigator.mediaDevices?.getDisplayMedia);
+  t('MediaRecorder', () => typeof MediaRecorder);
+  t('MediaSource', () => typeof MediaSource);
+  t('AudioContext', () => typeof AudioContext);
+  t('WebAssembly', () => typeof WebAssembly);
+  t('indexedDB', () => typeof indexedDB);
+  t('serviceWorker', () => typeof navigator.serviceWorker);
+  t('SharedWorker', () => typeof SharedWorker);
+  t('cryptoSubtle', () => typeof crypto?.subtle);
+  t('clipboard', () => typeof navigator.clipboard);
+  t('Notification.permission', () => Notification.permission);
+  t('opus', () => new Audio().canPlayType('audio/ogg; codecs=opus') || 'no');
+  t('h264', () => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"') || 'no');
+  await ta('rtcOffer', async () => {
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pc.addTransceiver('audio'); pc.addTransceiver('video');
+    const o = await withTimeout(pc.createOffer(), 5000);
+    const codecs = [...new Set([...o.sdp.matchAll(/a=rtpmap:\d+ ([\w-]+)\//g)].map(m => m[1]))].join(',');
+    pc.close(); return 'ok codecs=' + codecs;
+  });
+  await ta('rtcDataChannelLoopback', async () => {
+    const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+    a.onicecandidate = e => e.candidate && b.addIceCandidate(e.candidate);
+    b.onicecandidate = e => e.candidate && a.addIceCandidate(e.candidate);
+    const got = new Promise(res => b.ondatachannel = e => e.channel.onmessage = m => res(m.data));
+    const ch = a.createDataChannel('x'); ch.onopen = () => ch.send('hello');
+    await a.setLocalDescription(await a.createOffer()); await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer()); await a.setRemoteDescription(b.localDescription);
+    const v = await withTimeout(got, 8000); a.close(); b.close(); return 'ok ' + v;
+  });
+  // Audio and video sent from pc1 to pc2 with no devices: a WebAudio tone and a canvas.
+  // Passes when pc2 counts received RTP packets for both kinds.
+  await ta('mediaLoopback', async () => {
+    const ac = new AudioContext(), osc = ac.createOscillator(), dst = ac.createMediaStreamDestination();
+    osc.connect(dst); osc.start();
+    const cv = Object.assign(document.createElement('canvas'), { width: 160, height: 120 }), g = cv.getContext('2d');
+    let f = 0; const tick = setInterval(() => { g.fillStyle = `hsl(${(f += 9) % 360} 80% 50%)`; g.fillRect(0, 0, 160, 120); }, 33);
+    const tracks = [dst.stream.getAudioTracks()[0], cv.captureStream(30).getVideoTracks()[0]];
+    const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+    a.onicecandidate = e => e.candidate && b.addIceCandidate(e.candidate);
+    b.onicecandidate = e => e.candidate && a.addIceCandidate(e.candidate);
+    const ms = new MediaStream(tracks); tracks.forEach(t => a.addTrack(t, ms));
+    await a.setLocalDescription(await a.createOffer()); await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer()); await a.setRemoteDescription(b.localDescription);
+    const got = {};
+    for (let i = 0; i < 20 && !(got.audio > 0 && got.video > 0); i++) {
+      await new Promise(r => setTimeout(r, 500));
+      (await b.getStats()).forEach(s => { if (s.type === 'inbound-rtp') got[s.kind] = s.packetsReceived; });
+    }
+    clearInterval(tick); a.close(); b.close(); ac.close();
+    return (got.audio > 0 && got.video > 0 ? 'ok ' : 'FAIL ') + JSON.stringify(got) + ' ice=' + b.iceConnectionState;
+  });
+  await ta('enumerateDevices', async () => (await navigator.mediaDevices.enumerateDevices()).map(d => d.kind + (d.label ? ':' + d.label.slice(0, 25) : ':<no label>')).join(' | ') || 'none');
+  await ta('gumAudio', async () => { const s = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: true }), 8000); const l = s.getAudioTracks()[0]?.label; s.getTracks().forEach(x => x.stop()); return 'ok ' + l; });
+  await ta('gumVideo', async () => { const s = await withTimeout(navigator.mediaDevices.getUserMedia({ video: true }), 8000); const l = s.getVideoTracks()[0]?.label; s.getTracks().forEach(x => x.stop()); return 'ok ' + l; });
+  await ta('enumerateDevicesAfterGrant', async () => (await navigator.mediaDevices.enumerateDevices()).map(d => d.kind + (d.label ? ':' + d.label.slice(0, 25) : ':<no label>')).join(' | ') || 'none');
+  await ta('autoplayAudio', async () => {
+    // 0.1 s of silence as WAV: an incoming-call ringtone must play without a click.
+    const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b), s = (o, x) => [...x].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    const a = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' })));
+    await withTimeout(a.play(), 5000); return 'ok';
+  });
+  await ta('audioContextState', async () => { const c = new AudioContext(); await new Promise(r => setTimeout(r, 300)); const st = c.state; c.close(); return st; });
+  await fetch('/report', { method: 'POST', body: JSON.stringify(r, null, 1) });
+})();
+</script>

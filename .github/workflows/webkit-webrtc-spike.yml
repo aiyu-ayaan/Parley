@@ -1,0 +1,123 @@
+# Spike (issue #9): can a WebKitGTK built with GStreamer WebRTC run calls in Parley?
+# Builds WebKitGTK 2.52.6 with WebRTC, then runs Parley on a probe page that checks
+# RTCPeerConnection, a data channel loopback, and audio + video RTP loopback (no devices).
+#
+# Runs only on pushes to the spike branch: it never touches releases, tags or master.
+# ccache is saved even when the 6 h job limit stops the build, so a re-run resumes it.
+
+name: WebKit WebRTC spike
+
+on:
+  push:
+    branches: [spike/webkit-webrtc]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webkit-webrtc-spike
+  cancel-in-progress: true
+
+env:
+  WEBKIT_VERSION: 2.52.6
+  PREFIX: /opt/webkit-webrtc
+
+jobs:
+  spike:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+
+      # The runner starts with ~14 GB free; a WebKit build tree needs more.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af > /dev/null || true
+          df -h /
+
+      # Ubuntu's own build dependencies of webkit2gtk 2.52.6, plus the WebRTC pieces.
+      - name: Build dependencies
+        run: |
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -q
+          sudo apt-get build-dep -y -q webkit2gtk
+          sudo apt-get install -y -q ccache ninja-build libnice-dev libgstreamer-plugins-bad1.0-dev \
+            gstreamer1.0-nice gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-base \
+            libayatana-appindicator3-dev libxdo-dev xvfb
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: webkit-${{ env.WEBKIT_VERSION }}-webrtc-${{ github.run_id }}
+          restore-keys: webkit-${{ env.WEBKIT_VERSION }}-webrtc-
+
+      - name: Source
+        run: |
+          curl -fsSLO "https://webkitgtk.org/releases/webkitgtk-$WEBKIT_VERSION.tar.xz"
+          sha256sum "webkitgtk-$WEBKIT_VERSION.tar.xz"
+          tar -xJf "webkitgtk-$WEBKIT_VERSION.tar.xz"
+
+      # GTK 3 API (webkit2gtk-4.1), WebRTC on the GStreamer backend. Docs, introspection and the
+      # bubblewrap sandbox are off: they cost build time or fail on the runner, not the question.
+      - name: Configure
+        run: |
+          cmake -S "webkitgtk-$WEBKIT_VERSION" -B build -G Ninja \
+            -DPORT=GTK -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DUSE_GTK4=OFF -DUSE_SOUP2=OFF \
+            -DENABLE_EXPERIMENTAL_FEATURES=ON -DENABLE_WEB_RTC=ON -DUSE_GSTREAMER_WEBRTC=ON \
+            -DENABLE_MEDIA_STREAM=ON -DUSE_LIBRICE=OFF \
+            -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_MINIBROWSER=OFF \
+            -DENABLE_BUBBLEWRAP_SANDBOX=OFF -DENABLE_SPEECH_SYNTHESIS=OFF \
+            -DUSE_LIBBACKTRACE=OFF -DUSE_SYSPROF_CAPTURE=OFF 2>&1 | tail -80
+          grep -E "ENABLE_WEB_RTC|USE_GSTREAMER_WEBRTC|ENABLE_MEDIA_STREAM|USE_LIBRICE" build/CMakeCache.txt
+
+      - name: Build WebKitGTK
+        timeout-minutes: 300
+        env:
+          CCACHE_MAXSIZE: 5G
+        run: |
+          ccache -z
+          ninja -C build -j4
+          ccache -s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ccache
+          key: webkit-${{ env.WEBKIT_VERSION }}-webrtc-${{ github.run_id }}
+
+      - name: Install WebKitGTK
+        run: sudo ninja -C build install > /dev/null && ls "$PREFIX/lib" | head -20
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Parley (dev flavour)
+        run: cargo build --locked
+
+      - name: Probe, system WebKitGTK
+        run: xvfb-run -a spike/webkit-webrtc/probe.sh "$PWD/target/debug/parley" system.json || true
+
+      - name: Probe, WebKitGTK with WebRTC
+        run: |
+          LD_LIBRARY_PATH="$PREFIX/lib" xvfb-run -a spike/webkit-webrtc/probe.sh "$PWD/target/debug/parley" webrtc.json || true
+          LD_LIBRARY_PATH="$PREFIX/lib" ldd target/debug/parley | grep webkit
+
+      - name: Verdict
+        run: |
+          for f in system webrtc; do
+            echo "== $f"
+            grep -E '"(RTCPeerConnection|rtcOffer|rtcDataChannelLoopback|mediaLoopback)"' "$f.json" || echo "no report"
+          done
+          grep -q '"mediaLoopback": "ok' webrtc.json && echo "PASS: audio and video RTP flow" || { echo "FAIL"; exit 1; }
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: probe-reports
+          path: '*.json'
+          if-no-files-found: warn
