@@ -75,7 +75,7 @@ fn unread_from_title(t: &str) -> u32 {
 
 /// Raise the window. Uses the X server time so GNOME's focus-stealing
 /// prevention raises it instead of showing "window is ready".
-fn present(window: &Window) {
+pub fn present(window: &Window) {
     window.set_visible(true);
     let gw = window.gtk_window();
     let ts = gw

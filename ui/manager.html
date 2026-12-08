@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp on Linux</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111b21;
+    --rail: #0b141a;
+    --surface: #1f2c34;
+    --surface-2: #2a3942;
+    --surface-hover: #33444f;
+    --text: #e9edef;
+    --muted: #9fb0ba;
+    --primary: #25d366;
+    --primary-hover: #3ee07b;
+    --on-primary: #0b141a;
+    --danger: #f87185;
+    --warn: #f5b74d;
+    --ring: #7ee8a8;
+    --radius: 14px;
+    --t-fast: 140ms;
+    --t: 220ms;
+    font-family: system-ui, "Cantarell", "Ubuntu", "Noto Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body { display: grid; grid-template-columns: 76px 1fr; overflow: hidden; user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  svg { width: 20px; height: 20px; flex: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- rail ---------- */
+  nav {
+    background: var(--rail); border-right: 1px solid #1d2a31;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    padding: 14px 0; overflow-y: auto; scrollbar-width: none;
+  }
+  .rail-item { position: relative; width: 48px; height: 48px; flex: none; }
+  .rail-item::before {
+    content: ""; position: absolute; left: -14px; top: 50%; width: 4px; height: 0;
+    border-radius: 0 4px 4px 0; background: var(--text); transform: translateY(-50%);
+    transition: height var(--t) ease-out;
+  }
+  .rail-item:hover::before { height: 18px; }
+  .rail-item[aria-current="page"]::before { height: 36px; }
+  .rail-btn {
+    width: 48px; height: 48px; border: 0; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #fff;
+    transition: border-radius var(--t) ease-out, background-color var(--t-fast), transform var(--t-fast);
+  }
+  .rail-btn:active { transform: scale(.95); }
+  .rail-item:hover .rail-btn, .rail-item[aria-current="page"] .rail-btn { border-radius: 14px; }
+  .home-btn { background: var(--surface); color: var(--primary); }
+  .home-btn:hover { background: var(--surface-2); }
+  .divider { width: 32px; height: 2px; border-radius: 2px; background: var(--surface-2); flex: none; }
+  .add-btn {
+    background: transparent; color: var(--primary);
+    border: 2px dashed #3b4a54; transition: border-color var(--t-fast), background-color var(--t-fast), border-radius var(--t) ease-out;
+  }
+  .add-btn:hover { border-color: var(--primary); background: rgba(37, 211, 102, .08); border-radius: 14px; }
+  .dot {
+    position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%;
+    border: 3px solid var(--rail); pointer-events: none;
+  }
+  .dot.open { background: var(--primary); }
+  .dot.background { background: var(--warn); }
+  .dot.stopping { background: var(--muted); }
+  .count {
+    position: absolute; right: -6px; top: -6px; min-width: 22px; height: 22px; padding: 0 6px;
+    border-radius: 11px; background: #ef4444; color: #fff; border: 3px solid var(--rail);
+    font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .tip {
+    position: fixed; left: 84px; z-index: 20; padding: 6px 10px; border-radius: 8px;
+    background: #000; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap;
+    pointer-events: none; opacity: 0; transform: translateX(-4px); transition: opacity var(--t-fast), transform var(--t-fast);
+  }
+  .tip.show { opacity: 1; transform: none; }
+
+  /* ---------- main ---------- */
+  main { overflow-y: auto; padding: 32px clamp(20px, 6vw, 64px); }
+  main:focus { outline: none; }
+  .page { max-width: 600px; margin: 0 auto; animation: in var(--t) ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+  h1 { font-size: 22px; line-height: 1.3; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  h2 { font-size: 15px; margin: 0 0 4px; font-weight: 700; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; white-space: nowrap;
+  }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.open { background: rgba(37, 211, 102, .14); color: var(--primary); }
+  .pill.background { background: rgba(245, 183, 77, .14); color: var(--warn); }
+  .pill.stopped, .pill.stopping { background: var(--surface-2); color: var(--muted); }
+  .card { background: var(--surface); border-radius: var(--radius); padding: 20px; }
+  .card + .card, .actions + .card { margin-top: 16px; }
+  .profile { display: flex; align-items: center; gap: 20px; }
+  .avatar {
+    width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-size: 28px; font-weight: 700; color: #fff;
+  }
+  .profile h2 { font-size: 20px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .profile p, .card p { margin: 0; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px;
+    border: 0; border-radius: 10px; background: var(--surface-2); font-weight: 600;
+    transition: background-color var(--t-fast), transform var(--t-fast);
+  }
+  .btn:hover { background: var(--surface-hover); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--primary); color: var(--on-primary); }
+  .btn.primary:hover { background: var(--primary-hover); }
+  .btn.danger { background: #d9435a; color: #fff; }
+  .btn.danger:hover { background: #e55a70; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  .link-danger {
+    margin-top: 28px; border: 0; background: none; padding: 6px 0; color: var(--danger);
+    font-weight: 600; display: inline-flex; gap: 8px; align-items: center;
+  }
+  .link-danger:hover { text-decoration: underline; }
+  .tips { display: grid; gap: 16px; }
+  .tip-row { display: flex; gap: 14px; align-items: flex-start; }
+  .tip-row svg { color: var(--primary); margin-top: 2px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 20px 0; }
+  .stat { background: var(--surface); border-radius: var(--radius); padding: 16px 20px; }
+  .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .hero-logo { width: 64px; height: 64px; margin-bottom: 16px; }
+
+  /* ---------- dialog ---------- */
+  dialog {
+    width: min(440px, calc(100vw - 40px)); border: 0; border-radius: 18px; padding: 24px;
+    background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  dialog[open] { animation: pop var(--t) ease-out; }
+  @keyframes pop { from { opacity: 0; transform: scale(.96); } }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  dialog h2 { font-size: 18px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  input[type=text] {
+    width: 100%; height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #3b4a54;
+    background: var(--bg); color: var(--text); font: inherit; user-select: text;
+  }
+  input[type=text]:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; border-color: transparent; }
+  input[aria-invalid="true"] { border-color: var(--danger); }
+  .help { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .error { font-size: 13px; color: var(--danger); margin: 4px 0 0; min-height: 1.5em; }
+  fieldset { border: 0; padding: 0; margin: 12px 0 0; }
+  legend { font-weight: 600; font-size: 13px; margin-bottom: 8px; padding: 0; }
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+  .swatch { position: relative; margin: 0; }
+  .swatch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .swatch span {
+    display: block; width: 32px; height: 32px; border-radius: 50%;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); transition: transform var(--t-fast);
+  }
+  .swatch input:checked + span { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
+  .swatch input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 5px; }
+  .swatch:hover span { transform: scale(1.08); }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+</svg>
+
+<nav aria-label="Accounts" id="rail"></nav>
+<main id="main" tabindex="-1"></main>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="sr-only" aria-live="polite" id="live"></div>
+
+<dialog id="add-dialog" aria-labelledby="add-title">
+  <form id="add-form" novalidate>
+    <h2 id="add-title">Add account</h2>
+    <label for="add-name">Name</label>
+    <input type="text" id="add-name" maxlength="40" autocomplete="off" aria-describedby="add-help add-error" required>
+    <p class="help" id="add-help">Only shown in this app, e.g. "Personal" or "Work".</p>
+    <p class="error" id="add-error" role="alert"></p>
+    <fieldset>
+      <legend>Colour</legend>
+      <div class="swatches" id="swatches"></div>
+    </fieldset>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Add and open</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rename-dialog" aria-labelledby="rename-title">
+  <form id="rename-form" novalidate>
+    <h2 id="rename-title">Rename account</h2>
+    <label for="rename-name">Name</label>
+    <input type="text" id="rename-name" maxlength="40" autocomplete="off" aria-describedby="rename-error" required>
+    <p class="error" id="rename-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-desc">
+  <h2 id="remove-title">Remove account?</h2>
+  <p class="muted" id="remove-desc"></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn" data-close autofocus>Cancel</button>
+    <button type="button" class="btn danger" id="remove-confirm">Remove</button>
+  </div>
+</dialog>
+
+<script>
+const COLORS = ["#f97363", "#f59e0b", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#ec4899", "#64748b"];
+const STATUS = {
+  open: { pill: "Window open", text: "WhatsApp is open in its own window." },
+  background: { pill: "In background", text: "Hidden but still connected. Notifications keep coming." },
+  stopping: { pill: "Stopping…", text: "Closing WhatsApp for this account." },
+  stopped: { pill: "Stopped", text: "Not running. No notifications until you start it." },
+};
+let state = { accounts: [] };
+let current = null; // account id, or null for home
+
+const $ = (id) => document.getElementById(id);
+const send = (cmd, extra = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...extra }));
+const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const color = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : COLORS[0]);
+
+window.render = (next) => {
+  const prev = new Map(state.accounts.map((a) => [a.id, a]));
+  state = next;
+  if (next.select) current = next.select;
+  if (current && !state.accounts.some((a) => a.id === current)) current = null;
+  for (const a of state.accounts) {
+    const p = prev.get(a.id);
+    if (p && p.status !== a.status) $("live").textContent = `${a.name}: ${STATUS[a.status].pill}`;
+  }
+  draw();
+};
+
+function railItem(a) {
+  const unread = a.unread > 0 ? `<span class="count" aria-hidden="true">${a.unread > 99 ? "99+" : a.unread}</span>` : "";
+  const dot = a.status !== "stopped" ? `<span class="dot ${a.status}" aria-hidden="true"></span>` : "";
+  const label = `${a.name}, ${STATUS[a.status].pill}${a.unread ? `, ${a.unread} unread` : ""}`;
+  return `<div class="rail-item" ${current === a.id ? 'aria-current="page"' : ""}>
+    <button class="rail-btn" style="background:${color(a.color)}" data-select="${esc(a.id)}"
+      aria-label="${esc(label)}" data-tip="${esc(a.name)}">${esc(a.initial)}</button>${dot}${unread}</div>`;
+}
+
+function draw() {
+  const focused = document.activeElement;
+  const focusedSel = focused?.dataset?.select;
+  const focusedAct = focused?.dataset?.act;
+  $("rail").innerHTML = `
+    <div class="rail-item" ${current === null ? 'aria-current="page"' : ""}>
+      <button class="rail-btn home-btn" data-select="" aria-label="Home" data-tip="Home">${icon("chat")}</button>
+    </div>
+    <div class="divider" role="separator"></div>
+    ${state.accounts.map(railItem).join("")}
+    <div class="rail-item"><button class="rail-btn add-btn" id="add" aria-label="Add account" data-tip="Add account">${icon("plus")}</button></div>`;
+
+  const a = state.accounts.find((x) => x.id === current);
+  $("main").innerHTML = a ? accountPage(a) : homePage();
+
+  // Re-rendering replaces the buttons: keep keyboard focus where it was.
+  if (focusedSel !== undefined) document.querySelector(`[data-select="${CSS.escape(focusedSel)}"]`)?.focus();
+  else if (focusedAct) document.querySelector(`[data-act="${focusedAct}"]`)?.focus();
+}
+
+function accountPage(a) {
+  const s = STATUS[a.status];
+  const running = a.status === "open" || a.status === "background";
+  const primary = a.status === "stopped"
+    ? `<button class="btn primary" data-act="start">${icon("play")}Start</button>`
+    : `<button class="btn primary" data-act="focus" ${a.status === "stopping" ? "disabled" : ""}>${icon("window")}${a.status === "open" ? "Focus window" : "Open window"}</button>`;
+  return `<section class="page" aria-labelledby="acc-title">
+    <div class="head">
+      <h1 id="acc-title">${esc(a.name)}</h1>
+      <span class="pill ${a.status}">${s.pill}</span>
+    </div>
+    <div class="card profile">
+      <div class="avatar" style="background:${color(a.color)}" aria-hidden="true">${esc(a.initial)}</div>
+      <div>
+        <h2>${esc(a.name)}</h2>
+        <p class="muted">${s.text}${a.unread ? ` <strong style="color:var(--text)">${a.unread} unread.</strong>` : ""}</p>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:16px">
+      ${primary}
+      ${a.status === "open" ? `<button class="btn" data-act="hide">${icon("moon")}Send to background</button>` : ""}
+      ${running ? `<button class="btn" data-act="stop">${icon("stop")}Stop</button>` : ""}
+      <button class="btn" data-act="rename">${icon("pencil")}Rename</button>
+    </div>
+    <div class="card">
+      <h2>How background works</h2>
+      <p class="muted">Close the WhatsApp window (or use <em>Send to background</em>) when you're done. It only hides:
+      WhatsApp stays loaded, keeps notifying and opens again instantly. Click a notification to jump to that chat.</p>
+    </div>
+    <button class="link-danger" data-act="remove">${icon("trash")}Remove account</button>
+  </section>`;
+}
+
+function homePage() {
+  const total = state.accounts.reduce((n, a) => n + a.unread, 0);
+  const live = state.accounts.filter((a) => a.status === "open" || a.status === "background").length;
+  const empty = state.accounts.length === 0;
+  return `<section class="page" aria-labelledby="home-title">
+    <svg class="hero-logo" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="29.4" r="24.3" fill="#25d366"/><path d="M15 40 7.7 59.5 31 53Z" fill="#25d366"/>
+      <g fill="#fff"><circle cx="21.8" cy="29.4" r="2.9"/><circle cx="32" cy="29.4" r="2.9"/><circle cx="42.2" cy="29.4" r="2.9"/></g>
+    </svg>
+    <div class="head" style="margin-bottom:8px"><h1 id="home-title">WhatsApp on Linux</h1></div>
+    <p class="muted" style="margin:0">${empty
+      ? "Add your first account to get started. Each account opens in its own window with its own login."
+      : "Each account runs in its own window with its own login, icon and notifications."}</p>
+    ${empty ? "" : `<div class="stats">
+      <div class="stat"><b>${state.accounts.length}</b><span class="muted">Accounts</span></div>
+      <div class="stat"><b>${live}</b><span class="muted">Running</span></div>
+      <div class="stat"><b>${total}</b><span class="muted">Unread</span></div>
+    </div>`}
+    <div class="actions" style="margin-top:${empty ? 20 : 0}px">
+      <button class="btn primary" id="add-home">${icon("plus")}Add account</button>
+    </div>
+    <div class="card tips" style="margin-top:24px">
+      <div class="tip-row">${icon("bell")}<div><h2>Instant notifications</h2><p class="muted">Sent straight to your desktop. Click one to open that chat.</p></div></div>
+      <div class="tip-row">${icon("link")}<div><h2>Links open in your browser</h2><p class="muted">Anything outside WhatsApp opens in your default browser.</p></div></div>
+      <div class="tip-row">${icon("download")}<div><h2>Downloads go to your Downloads folder</h2><p class="muted">You get a notification when each file is saved.</p></div></div>
+    </div>
+  </section>`;
+}
+
+/* ---------- tooltips for the rail ---------- */
+function showTip(el) {
+  const tip = $("tip");
+  if (!el?.dataset.tip) return hideTip();
+  const r = el.getBoundingClientRect();
+  tip.textContent = el.dataset.tip;
+  tip.style.top = `${r.top + r.height / 2 - 15}px`;
+  tip.classList.add("show");
+}
+function hideTip() { $("tip").classList.remove("show"); }
+$("rail").addEventListener("mouseover", (e) => showTip(e.target.closest("[data-tip]")));
+$("rail").addEventListener("mouseleave", hideTip);
+$("rail").addEventListener("focusin", (e) => showTip(e.target.closest("[data-tip]")));
+$("rail").addEventListener("focusout", hideTip);
+
+/* ---------- clicks ---------- */
+document.addEventListener("click", (e) => {
+  const sel = e.target.closest("[data-select]");
+  if (sel) {
+    current = sel.dataset.select || null;
+    draw();
+    return;
+  }
+  if (e.target.closest("#add, #add-home")) return openAdd();
+  const close = e.target.closest("[data-close]");
+  if (close) return close.closest("dialog").close();
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (!act || !current) return;
+  const a = state.accounts.find((x) => x.id === current);
+  if (!a) return;
+  if (act === "remove") {
+    $("remove-desc").textContent = `"${a.name}" will be logged out on this computer and its local data deleted. You can add it again later by scanning the QR code.`;
+    return $("remove-dialog").showModal();
+  }
+  if (act === "rename") {
+    $("rename-name").value = a.name;
+    $("rename-error").textContent = "";
+    $("rename-name").removeAttribute("aria-invalid");
+    $("rename-dialog").showModal();
+    return $("rename-name").select();
+  }
+  send(act, { id: current });
+});
+
+/* ---------- add / rename / remove ---------- */
+$("swatches").innerHTML = COLORS.map((c, i) => `<label class="swatch" aria-label="Colour ${i + 1}">
+  <input type="radio" name="color" value="${c}" ${i === 0 ? "checked" : ""}><span style="background:${c}"></span></label>`).join("");
+
+function openAdd() {
+  $("add-name").value = "";
+  $("add-error").textContent = "";
+  $("add-name").removeAttribute("aria-invalid");
+  const used = new Set(state.accounts.map((a) => a.color));
+  const free = COLORS.find((c) => !used.has(c)) || COLORS[0];
+  document.querySelector(`input[name=color][value="${free}"]`).checked = true;
+  $("add-dialog").showModal();
+  $("add-name").focus();
+}
+
+function validName(input, error) {
+  const name = input.value.trim();
+  if (!name) {
+    error.textContent = "Enter a name so you can tell your accounts apart.";
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return null;
+  }
+  input.removeAttribute("aria-invalid");
+  error.textContent = "";
+  return name;
+}
+
+$("add-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = validName($("add-name"), $("add-error"));
+  if (!name) return;
+  send("add", { name, color: document.querySelector("input[name=color]:checked").value });
+  $("add-dialog").close();
+});
+
+$("rename-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = validName($("rename-name"), $("rename-error"));
+  if (!name) return;
+  send("rename", { id: current, name });
+  $("rename-dialog").close();
+});
+
+$("remove-confirm").addEventListener("click", () => {
+  send("remove", { id: current });
+  $("remove-dialog").close();
+  current = null;
+  draw();
+});
+
+/* Keyboard: Ctrl+N adds an account, Ctrl+1..9 jumps to an account, Ctrl+0 goes home. */
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || document.querySelector("dialog[open]")) return;
+  if (e.key === "n") { e.preventDefault(); return openAdd(); }
+  const n = Number(e.key);
+  if (e.key === "0") { e.preventDefault(); current = null; draw(); }
+  else if (n >= 1 && n <= 9 && state.accounts[n - 1]) {
+    e.preventDefault();
+    current = state.accounts[n - 1].id;
+    draw();
+  }
+});
+
+draw();
+send("ready");
+</script>
+</body>
+</html>
