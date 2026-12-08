@@ -22,14 +22,10 @@ use tao::{
     window::{Icon, Window, WindowBuilder},
 };
 use webkit2gtk::{
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NotificationExt,
-    PolicyDecisionExt, PolicyDecisionType, SecurityOrigin, SettingsExt, URIRequestExt,
-    WebContextExt, WebViewExt,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NotificationExt, PolicyDecisionExt, PolicyDecisionType,
+    SecurityOrigin, SettingsExt, URIRequestExt, WebContextExt, WebViewExt,
 };
-use wry::{
-    NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder,
-    WebViewBuilderExtUnix, WebViewExtUnix,
-};
+use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 const URL: &str = "https://web.whatsapp.com/";
 // WhatsApp Web refuses browsers it does not know; WebKitGTK handles it fine as "Chrome".
@@ -49,9 +45,7 @@ static TO_MANAGER: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
 
 fn take_stdout() {
     use std::os::fd::AsFd;
-    let Ok(fd) = std::io::stdout().as_fd().try_clone_to_owned() else {
-        return;
-    };
+    let Ok(fd) = std::io::stdout().as_fd().try_clone_to_owned() else { return };
     // SAFETY: dup2 on two valid descriptors; fd 1 is only replaced, never closed.
     unsafe { libc::dup2(2, 1) };
     let _ = TO_MANAGER.set(Mutex::new(fd.into()));
@@ -92,15 +86,11 @@ fn host(url: &str) -> &str {
 
 fn is_whatsapp(url: &str) -> bool {
     let h = host(url);
-    ["whatsapp.com", "whatsapp.net"]
-        .iter()
-        .any(|d| h == *d || h.ends_with(&format!(".{d}")))
+    ["whatsapp.com", "whatsapp.net"].iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
 }
 
 fn is_external_scheme(url: &str) -> bool {
-    ["http://", "https://", "mailto:", "tel:"]
-        .iter()
-        .any(|s| url.starts_with(s))
+    ["http://", "https://", "mailto:", "tel:"].iter().any(|s| url.starts_with(s))
 }
 
 /// Links open in the user's default browser. `blob:`/`data:` never leave the app.
@@ -114,10 +104,7 @@ fn open_external(url: &str) {
 
 /// WhatsApp puts the unread count in the title: "(3) WhatsApp".
 fn unread_from_title(t: &str) -> u32 {
-    t.strip_prefix('(')
-        .and_then(|r| r.split_once(')'))
-        .and_then(|(n, _)| n.trim().parse().ok())
-        .unwrap_or(0)
+    t.strip_prefix('(').and_then(|r| r.split_once(')')).and_then(|(n, _)| n.trim().parse().ok()).unwrap_or(0)
 }
 
 /// Raise the window. Uses the X server time so GNOME's focus-stealing
@@ -135,20 +122,14 @@ pub fn present(window: &Window) {
 
 fn download_done(path: Option<PathBuf>, ok: bool, appname: String) {
     thread::spawn(move || {
-        let name = path
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut n = notify_rust::Notification::new();
         n.appname(&appname).icon("folder-download");
         if !ok {
             let _ = n.summary("Download failed").body(&name).show();
             return;
         }
-        n.summary("Download complete")
-            .body(&name)
-            .action("default", "Open");
+        n.summary("Download complete").body(&name).action("default", "Open");
         if let (Ok(h), Some(p)) = (n.show(), path) {
             h.wait_for_action(|a| {
                 if a == "default" {
@@ -173,18 +154,11 @@ pub fn run(id: &str, hidden: bool) {
     let event_loop = builder.build();
     let proxy = event_loop.create_proxy();
 
-    let badge = icon::Badge {
-        color: config::parse_color(&acc.color),
-        letter: config::initial(&acc.name),
-    };
+    let badge = icon::Badge { color: config::parse_color(&acc.color), letter: config::initial(&acc.name) };
     let icon_png = config::account_dir(id).join("icon.png");
     let _ = icon::write_png(&icon_png, 128, Some(&badge));
     write_desktop_entry(id, &acc.name, &icon_png);
-    let title = format!(
-        "Parley · {}{}",
-        acc.name,
-        if config::DEV { " (Dev)" } else { "" }
-    );
+    let title = format!("Parley · {}{}", acc.name, if config::DEV { " (Dev)" } else { "" });
 
     let window = WindowBuilder::new()
         .with_title(&title)
@@ -196,10 +170,7 @@ pub fn run(id: &str, hidden: bool) {
         .expect("create window");
 
     // Dev builds can point an account at a local test page (notification/link checks).
-    let url = config::DEV
-        .then(|| std::env::var("PARLEY_URL").ok())
-        .flatten()
-        .unwrap_or_else(|| URL.to_string());
+    let url = config::DEV.then(|| std::env::var("PARLEY_URL").ok()).flatten().unwrap_or_else(|| URL.to_string());
     let mut ctx = WebContext::new(Some(config::account_dir(id).join("webkit")));
     let title_proxy = proxy.clone();
     let dl_name = title.clone();
@@ -221,9 +192,7 @@ pub fn run(id: &str, hidden: bool) {
             | PermissionKind::Other => PermissionResponse::Allow,
             _ => PermissionResponse::Deny,
         })
-        .with_download_completed_handler(move |_, path, ok| {
-            download_done(path, ok, dl_name.clone())
-        })
+        .with_download_completed_handler(move |_, path, ok| download_done(path, ok, dl_name.clone()))
         .with_document_title_changed_handler(move |t| {
             let _ = title_proxy.send_event(Ev::Title(t));
         })
@@ -246,19 +215,10 @@ pub fn run(id: &str, hidden: bool) {
         if kind != PolicyDecisionType::NavigationAction {
             return false;
         }
-        let Some(nav) = decision.downcast_ref::<NavigationPolicyDecision>() else {
-            return false;
-        };
-        let Some(action) = nav.navigation_action() else {
-            return false;
-        };
-        let Some(uri) = action.request().and_then(|r| r.uri()) else {
-            return false;
-        };
-        if action.navigation_type() == NavigationType::LinkClicked
-            && !is_whatsapp(&uri)
-            && is_external_scheme(&uri)
-        {
+        let Some(nav) = decision.downcast_ref::<NavigationPolicyDecision>() else { return false };
+        let Some(action) = nav.navigation_action() else { return false };
+        let Some(uri) = action.request().and_then(|r| r.uri()) else { return false };
+        if action.navigation_type() == NavigationType::LinkClicked && !is_whatsapp(&uri) && is_external_scheme(&uri) {
             open_external(&uri);
             decision.ignore();
             return true;
@@ -272,9 +232,7 @@ pub fn run(id: &str, hidden: bool) {
         let page = url.clone();
         let origin = move || SecurityOrigin::for_uri(&page);
         wctx.initialize_notification_permissions(&[&origin()], &[]);
-        wctx.connect_initialize_notification_permissions(move |c| {
-            c.initialize_notification_permissions(&[&origin()], &[])
-        });
+        wctx.connect_initialize_notification_permissions(move |c| c.initialize_notification_permissions(&[&origin()], &[]));
     }
     // Load only now: the grant above must be in place before the web process starts.
     let _ = webview.load_url(&url);
@@ -350,20 +308,13 @@ pub fn run(id: &str, hidden: bool) {
         });
     }
 
-    emit(if hidden {
-        "state background"
-    } else {
-        "state open"
-    });
+    emit(if hidden { "state background" } else { "state open" });
     let mut last_unread = None;
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         let _keep_alive = (&webview, &ctx);
         match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 // Closing only hides: WhatsApp stays connected and keeps notifying.
                 window.set_visible(false);
                 emit("state background");
@@ -389,11 +340,7 @@ pub fn run(id: &str, hidden: bool) {
                 if last_unread != Some(n) {
                     last_unread = Some(n);
                     emit(&format!("unread {n}"));
-                    window.set_title(&if n > 0 {
-                        format!("({n}) {title}")
-                    } else {
-                        title.clone()
-                    });
+                    window.set_title(&if n > 0 { format!("({n}) {title}") } else { title.clone() });
                 }
             }
             Event::UserEvent(Ev::NotifClicked(nid)) => {

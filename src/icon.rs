@@ -43,10 +43,7 @@ fn draw_badge(cr: &Context, s: f64, badge: &Badge) {
     cr.set_font_size(0.30 * s);
     let text = badge.letter.to_string();
     if let Ok(ext) = cr.text_extents(&text) {
-        cr.move_to(
-            bx - ext.width() / 2.0 - ext.x_bearing(),
-            by - ext.height() / 2.0 - ext.y_bearing(),
-        );
+        cr.move_to(bx - ext.width() / 2.0 - ext.x_bearing(), by - ext.height() / 2.0 - ext.y_bearing());
         cr.set_source_rgb(1.0, 1.0, 1.0);
         cr.show_text(&text).ok();
     }
@@ -90,19 +87,8 @@ pub fn rgba(size: i32, badge: Option<&Badge>, unread: bool) -> Vec<u8> {
             // cairo ARGB32 is native-endian u32 with premultiplied alpha.
             let v = u32::from_ne_bytes([px[0], px[1], px[2], px[3]]);
             let a = (v >> 24) & 0xff;
-            let un = |c: u32| {
-                if a == 0 {
-                    0
-                } else {
-                    ((c * 255 + a / 2) / a).min(255) as u8
-                }
-            };
-            out.extend_from_slice(&[
-                un((v >> 16) & 0xff),
-                un((v >> 8) & 0xff),
-                un(v & 0xff),
-                a as u8,
-            ]);
+            let un = |c: u32| if a == 0 { 0 } else { ((c * 255 + a / 2) / a).min(255) as u8 };
+            out.extend_from_slice(&[un((v >> 16) & 0xff), un((v >> 8) & 0xff), un(v & 0xff), a as u8]);
         }
     }
     out
@@ -113,9 +99,7 @@ pub fn write_png(path: &Path, size: i32, badge: Option<&Badge>) -> std::io::Resu
         std::fs::create_dir_all(dir)?;
     }
     let mut f = std::fs::File::create(path)?;
-    render(size, badge, false)
-        .write_to_png(&mut f)
-        .map_err(std::io::Error::other)
+    render(size, badge, false).write_to_png(&mut f).map_err(std::io::Error::other)
 }
 
 #[cfg(test)]
@@ -124,14 +108,7 @@ mod tests {
 
     #[test]
     fn rgba_is_unpremultiplied_and_sized() {
-        let px = rgba(
-            64,
-            Some(&Badge {
-                color: (1.0, 0.0, 0.0),
-                letter: 'T',
-            }),
-            false,
-        );
+        let px = rgba(64, Some(&Badge { color: (1.0, 0.0, 0.0), letter: 'T' }), false);
         assert_eq!(px.len(), 64 * 64 * 4);
         // Top of the bowl, above the counter: solid green.
         let i = (8 * 64 + 32) * 4;
