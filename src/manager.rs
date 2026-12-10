@@ -25,7 +25,7 @@ use tray_icon::{
     menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem},
     TrayIcon, TrayIconBuilder,
 };
-use wry::{WebViewBuilder, WebViewBuilderExtUnix};
+use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix};
 
 const UI: &str = include_str!("../ui/manager.html");
 
@@ -64,6 +64,28 @@ fn present(window: &Window) {
         .map(|w| gdkx11::functions::x11_get_server_time(&w))
         .unwrap_or(0);
     gw.present_with_time(ts);
+}
+
+/// The manager page exists only while its window is shown: a hidden manager keeps no
+/// WebKit web process (about 100 MB) alive.
+fn build_page(window: &Window, proxy: &EventLoopProxy<Ev>) -> Option<WebView> {
+    let proxy = proxy.clone();
+    WebViewBuilder::new()
+        .with_html(UI)
+        .with_devtools(cfg!(debug_assertions))
+        .with_ipc_handler(move |req| {
+            let _ = proxy.send_event(Ev::Ipc(req.body().clone()));
+        })
+        .build_gtk(window.default_vbox()?)
+        .map_err(|e| eprintln!("manager page: {e}"))
+        .ok()
+}
+
+fn show(window: &Window, page: &mut Option<WebView>, proxy: &EventLoopProxy<Ev>) {
+    if page.is_none() {
+        *page = build_page(window, proxy);
+    }
+    present(window);
 }
 
 fn socket_path() -> PathBuf {
@@ -169,15 +191,7 @@ pub fn run(background: bool) {
         .build(&event_loop)
         .expect("create window");
 
-    let ipc_proxy = proxy.clone();
-    let webview = WebViewBuilder::new()
-        .with_html(UI)
-        .with_devtools(cfg!(debug_assertions))
-        .with_ipc_handler(move |req| {
-            let _ = ipc_proxy.send_event(Ev::Ipc(req.body().clone()));
-        })
-        .build_gtk(window.default_vbox().expect("tao vbox"))
-        .expect("create webview");
+    let mut webview = if background { None } else { build_page(&window, &proxy) };
 
     {
         let proxy = proxy.clone();
@@ -217,14 +231,13 @@ pub fn run(background: bool) {
                     .map_err(|e| eprintln!("tray: {e}"))
                     .ok();
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => window.set_visible(false),
-            Event::UserEvent(Ev::Show) => {
-                present(&window);
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                window.set_visible(false);
+                webview = None;
             }
+            Event::UserEvent(Ev::Show) => show(&window, &mut webview, &proxy),
             Event::UserEvent(Ev::Menu(id)) => match id.as_ref() {
-                "show" => {
-                    present(&window);
-                }
+                "show" => show(&window, &mut webview, &proxy),
                 "quit" => *flow = ControlFlow::Exit,
                 other => {
                     if let Some(aid) = other.strip_prefix("acc:") {
@@ -365,7 +378,9 @@ pub fn run(background: bool) {
                 })
                 .collect();
             let state = json!({ "accounts": list, "select": select, "dev": config::DEV });
-            let _ = webview.evaluate_script(&format!("window.render({state})"));
+            if let Some(w) = &webview {
+                let _ = w.evaluate_script(&format!("window.render({state})"));
+            }
 
             let total: u32 = running.values().map(|r| r.unread).sum();
             if let Some(t) = &tray {

@@ -113,8 +113,9 @@ cargo test
   `PARLEY_BROWSER` to pick one. The system WebKitGTK cannot place calls (Ubuntu and Arch
   build it without WebRTC), so accounts run in Chrome. WebKitGTK still draws the manager.
   The snap of Chromium cannot use Parley's profile folder: use Chrome or a non-snap build.
-- **About 500 MB of memory per running account,** most of it WhatsApp Web itself. Stop
-  accounts you don't need from the manager.
+- **About 550 MB of memory for one running account** (measured, window hidden), most of
+  it WhatsApp Web itself. Each further account adds about as much. The manager window
+  frees its page when closed. Stop accounts you don't need from the manager.
 - **Closing a window reloads WhatsApp** in the background (a few seconds), because Chrome
   exits with its last window.
 - **Accounts added before this version** use a new profile: scan the QR code once more.
