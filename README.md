@@ -8,15 +8,16 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
 </p>
 
-A small, fast WhatsApp Web client for Linux, written in Rust. It uses the system
-WebKitGTK engine, so it does not bundle Chromium.
+A small WhatsApp Web client for Linux, written in Rust. Each account runs in the Chrome
+(or Chromium, Brave, Edge) already on your system, so voice and video calls work. Parley does
+not bundle a browser.
 
-- **Multiple accounts.** Each account runs in its own process and window, with its own login,
-  data folder and dock icon (the app logo with the account's coloured initial).
-- **Instant notifications.** Web notifications go straight to the desktop over D-Bus.
-  Clicking one opens that chat.
-- **Runs in the background.** Closing a WhatsApp window only hides it, so it stays connected
-  and keeps notifying. The tray icon shows the total unread count.
+- **Multiple accounts.** Each account runs in its own Chrome app window with its own profile,
+  login and dock entry. One QR scan per account covers chats and calls.
+- **Voice and video calls.** Microphone, camera and screen sharing are granted up front.
+- **Notifications.** Chrome shows them on the desktop. Clicking one opens that chat.
+- **Runs in the background.** Closing a WhatsApp window keeps the account running minimized,
+  so it stays connected and keeps notifying. The tray icon shows the total unread count.
 - **Links open in your default browser.** Downloads go to `~/Downloads`, with a notification
   when each file is saved.
 
@@ -108,10 +109,15 @@ cargo test
 - This is an unofficial client for WhatsApp Web. It is not affiliated with WhatsApp or Meta.
   WhatsApp is a trademark of WhatsApp LLC. The Parley logo is an original design, not the
   WhatsApp logo.
-- **Voice and video calls** need WebRTC in the system WebKitGTK. Parley switches it on and
-  grants the microphone, camera and screen sharing, but the WebKitGTK packages of Ubuntu
-  and Arch are built without WebRTC, so calls are not available there yet. Chats,
-  media and notifications are not affected.
+- **Needs Chrome, Chromium, Brave or Edge.** Parley tries them in that order; set
+  `PARLEY_BROWSER` to pick one. The system WebKitGTK cannot place calls (Ubuntu and Arch
+  build it without WebRTC), so accounts run in Chrome. WebKitGTK still draws the manager.
+  The snap of Chromium cannot use Parley's profile folder: use Chrome or a non-snap build.
+- **About 500 MB of memory per running account,** most of it WhatsApp Web itself. Stop
+  accounts you don't need from the manager.
+- **Closing a window reloads WhatsApp** in the background (a few seconds), because Chrome
+  exits with its last window.
+- **Accounts added before this version** use a new profile: scan the QR code once more.
 
 ## License
 

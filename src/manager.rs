@@ -1,5 +1,6 @@
 //! The manager window: account list, one child process per account, tray icon.
-use crate::{account::present, config, config::Account, icon};
+use crate::{config, config::Account, icon};
+use gtk::prelude::*;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -18,7 +19,7 @@ use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     platform::unix::{EventLoopBuilderExtUnix, WindowExtUnix},
-    window::{Icon, WindowBuilder},
+    window::{Icon, Window, WindowBuilder},
 };
 use tray_icon::{
     menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem},
@@ -50,6 +51,19 @@ impl Running {
         let _ = writeln!(self.stdin, "{cmd}");
         let _ = self.stdin.flush();
     }
+}
+
+/// Raise the window. Uses the X server time so GNOME's focus-stealing
+/// prevention raises it instead of showing "window is ready".
+fn present(window: &Window) {
+    window.set_visible(true);
+    let gw = window.gtk_window();
+    let ts = gw
+        .window()
+        .and_then(|w| w.downcast::<gdkx11::X11Window>().ok())
+        .map(|w| gdkx11::functions::x11_get_server_time(&w))
+        .unwrap_or(0);
+    gw.present_with_time(ts);
 }
 
 fn socket_path() -> PathBuf {

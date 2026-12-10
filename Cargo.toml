@@ -2,7 +2,7 @@
 name = "parley"
 version = "0.0.1-alpha.2"
 edition = "2021"
-description = "Parley: lightweight multi-account WhatsApp Web client for Linux (WebKitGTK, no bundled Chromium)"
+description = "Parley: lightweight multi-account WhatsApp Web client for Linux (accounts run in the system Chrome, for calls)"
 license = "MIT"
 
 [dependencies]
@@ -10,7 +10,7 @@ wry = "0.57"
 tao = "0.37"
 gtk = "0.18"
 gdkx11 = "0.18"
-webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+libc = "0.2"
 cairo-rs = { version = "0.18", features = ["png"] }
 tray-icon = "0.21"
 notify-rust = "4"

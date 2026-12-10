@@ -286,6 +286,9 @@ EOF
 ICON_VALUE="$APP"
 [ ! -f "$ICONS/scalable/apps/$APP.svg" ] || ICON_VALUE="$ICONS/scalable/apps/$APP.svg"
 
+have google-chrome-stable || have google-chrome || have chromium || have chromium-browser || have brave-browser ||
+  have microsoft-edge-stable || warn "no Chrome, Chromium, Brave or Edge found. Parley needs one to open accounts."
+
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 entry "" > "$DESKTOP_FILE"
 # An update keeps autostart on when an earlier install turned it on.
