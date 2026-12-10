@@ -1725,7 +1725,7 @@ dependencies = [
 
 [[package]]
 name = "parley"
-version = "0.0.1-alpha.3"
+version = "0.0.1-alpha.4"
 dependencies = [
  "cairo-rs",
  "dirs 6.0.0",

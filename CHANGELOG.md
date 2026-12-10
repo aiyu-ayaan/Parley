@@ -1,3 +1,7 @@
+## v0.0.1-alpha.4 (2026-12-10)
+
+- !alpha: cut memory of an account by about a quarter (#17)
+
 ## v0.0.1-alpha.3 (2026-12-10)
 
 - !alpha: drop duplicate libc dependency that broke the build (#14)

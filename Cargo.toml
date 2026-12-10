@@ -1,6 +1,6 @@
 [package]
 name = "parley"
-version = "0.0.1-alpha.3"
+version = "0.0.1-alpha.4"
 edition = "2021"
 description = "Parley: lightweight multi-account WhatsApp Web client for Linux (accounts run in the system Chrome, for calls)"
 license = "MIT"
