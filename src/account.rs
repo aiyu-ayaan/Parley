@@ -46,7 +46,12 @@ const FLAGS: &[&str] = &[
     "--disable-component-update",
     "--disable-background-networking",
     "--renderer-process-limit=1",
-    "--disable-features=Translate,OptimizationHints,MediaRouter",
+    // Memory: no spare renderer kept warm; audio and network services and GPU work run in the
+    // browser process instead of a process each; V8 favours size over speed.
+    "--disable-features=Translate,OptimizationHints,MediaRouter,SpareRendererForSitePerProcess,AudioServiceOutOfProcess",
+    "--enable-features=NetworkServiceInProcess2",
+    "--in-process-gpu",
+    "--js-flags=--optimize-for-size",
     // A minimized window is otherwise throttled, which delays messages and notifications.
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
@@ -59,6 +64,8 @@ enum Ev {
     Cdp(Value),
     /// Chrome closed its end of the pipe: it exited. Carries the launch number.
     CdpEof(u32),
+    /// Time to give memory back, if the window is hidden.
+    Trim,
 }
 
 enum Pending {
@@ -177,6 +184,15 @@ impl Chrome {
     }
 }
 
+/// Collect garbage and have every Chrome process drop caches, as under memory pressure.
+/// WhatsApp keeps running; only rebuildable data (decoded images, code caches) goes.
+fn trim(c: &mut Chrome, session: Option<&str>) {
+    if let Some(s) = session {
+        c.send("HeapProfiler.collectGarbage", json!({}), Some(s));
+        c.send("Memory.simulatePressureNotification", json!({ "level": "critical" }), Some(s));
+    }
+}
+
 /// Start Chrome with the DevTools pipe on fds 3 (commands in) and 4 (replies out).
 fn launch(id: &str, url: &str, n: u32, tx: &Sender<Ev>) -> Option<Chrome> {
     let profile = config::account_dir(id).join("chrome");
@@ -289,6 +305,18 @@ pub fn run(id: &str, hidden: bool) {
         });
     }
 
+    // A hidden account frees what it can: soon after start (WhatsApp has loaded), then every
+    // 10 minutes.
+    {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(90));
+            while tx.send(Ev::Trim).is_ok() {
+                thread::sleep(Duration::from_secs(600));
+            }
+        });
+    }
+
     let mut launches = 1;
     let Some(mut chrome) = launch(id, &url, launches, &tx) else {
         let _ = notify_rust::Notification::new()
@@ -309,12 +337,14 @@ pub fn run(id: &str, hidden: bool) {
     let mut downloads: HashMap<String, PathBuf> = HashMap::new();
     let mut last_unread = None;
     let mut restarts: Vec<Instant> = Vec::new();
+    let mut hidden = hidden;
     emit(if hidden { "state background" } else { "state open" });
 
     for ev in rx {
         match ev {
             Ev::Cmd(cmd) => match cmd.trim() {
                 "focus" => {
+                    hidden = false;
                     chrome.window_state(window, "normal");
                     if let Some(p) = page.clone() {
                         chrome.send("Target.activateTarget", json!({ "targetId": p }), None);
@@ -322,7 +352,9 @@ pub fn run(id: &str, hidden: bool) {
                     emit("state open");
                 }
                 "hide" => {
+                    hidden = true;
                     chrome.window_state(window, "minimized");
+                    trim(&mut chrome, session.as_deref());
                     emit("state background");
                 }
                 "reload" => {
@@ -350,9 +382,12 @@ pub fn run(id: &str, hidden: bool) {
                 setup(&mut chrome, &start);
                 (page, session, window, minimize_on_load) = (None, None, None, true);
                 pending.clear();
+                hidden = true;
                 emit("state background");
             }
             Ev::CdpEof(_) => {}
+            Ev::Trim if hidden => trim(&mut chrome, session.as_deref()),
+            Ev::Trim => {}
             Ev::Cdp(msg) => {
                 if let Some(e) = msg.get("error") {
                     eprintln!("cdp error: {e}");
