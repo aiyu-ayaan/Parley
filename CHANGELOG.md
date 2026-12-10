@@ -1,3 +1,8 @@
+## v0.0.1-alpha.3 (2026-12-10)
+
+- !alpha: drop duplicate libc dependency that broke the build (#14)
+- !alpha: run accounts in Chrome so calls work
+
 ## v0.0.1-alpha.2 (2026-12-08)
 
 - !alpha: fix NVIDIA page freeze, slow account stop and dock icons (#12)
