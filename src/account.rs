@@ -46,11 +46,11 @@ const FLAGS: &[&str] = &[
     "--disable-component-update",
     "--disable-background-networking",
     "--renderer-process-limit=1",
-    // Memory: no spare renderer kept warm; audio and network services and GPU work run in the
-    // browser process instead of a process each; V8 favours size over speed.
+    // Memory: no spare renderer kept warm; audio and network services run in the browser
+    // process instead of a process each; V8 favours size over speed. No --in-process-gpu: a GPU
+    // failure (Ubuntu 26.10 + hybrid NVIDIA, dmabuf import) then kills the whole browser.
     "--disable-features=Translate,OptimizationHints,MediaRouter,SpareRendererForSitePerProcess,AudioServiceOutOfProcess",
     "--enable-features=NetworkServiceInProcess2",
-    "--in-process-gpu",
     "--js-flags=--optimize-for-size",
     // A minimized window is otherwise throttled, which delays messages and notifications.
     "--disable-background-timer-throttling",
