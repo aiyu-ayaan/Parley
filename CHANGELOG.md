@@ -1,3 +1,7 @@
+## v0.0.1-alpha.5 (2026-12-18)
+
+- !alpha: fix accounts not opening on Ubuntu 26.10 (#20)
+
 ## v0.0.1-alpha.4 (2026-12-10)
 
 - !alpha: cut memory of an account by about a quarter (#17)
